@@ -16417,6 +16417,7 @@
       }
     },
     "Check the cable and connection lights between your router and the upstream network device." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16427,6 +16428,7 @@
       }
     },
     "Check the Internet or WAN connection light on your modem or upstream router." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -16437,6 +16439,7 @@
       }
     },
     "Check your Internet provider’s outage status and contact them if the connection stays down." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21057,6 +21060,7 @@
       }
     },
     "First gateway without a response" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -21965,6 +21969,7 @@
       }
     },
     "Gateway level %lld · %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24382,6 +24387,7 @@
       }
     },
     "Internet provider connection problem" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -24770,6 +24776,7 @@
       }
     },
     "Local network connection problem" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -34632,6 +34639,7 @@
       }
     },
     "No response" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -39406,6 +39414,7 @@
       }
     },
     "Probe could not run" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -39416,6 +39425,7 @@
       }
     },
     "Probe did not complete" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -39426,6 +39436,7 @@
       }
     },
     "Probe execution timed out" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -40885,6 +40896,7 @@
       }
     },
     "Replied in %@ ms" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -59878,6 +59890,7 @@
       }
     },
     "Upstream network connection problem" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

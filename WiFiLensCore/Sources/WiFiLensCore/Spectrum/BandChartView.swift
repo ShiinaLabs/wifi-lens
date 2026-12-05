@@ -281,7 +281,13 @@ public struct WiFiBandChart: View {
 
     private var expandedOverlay: some View {
         ZStack(alignment: .topTrailing) {
-            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+            Color.clear
+                .wiFiLensThemeSurface(
+                    .canvas,
+                    in: Rectangle(),
+                    fallback: Color(nsColor: .windowBackgroundColor)
+                )
+                .ignoresSafeArea()
             VStack(spacing: 0) {
                 chartToolbar
                 GeometryReader { geometry in

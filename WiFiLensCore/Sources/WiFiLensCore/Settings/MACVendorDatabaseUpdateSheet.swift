@@ -100,6 +100,7 @@ struct MACVendorDatabaseUpdateSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .wiFiLensThemeSurface(.control, in: Capsule(), fallback: Color.clear)
                     .labelsHidden()
                     .frame(width: 300)
                     .disabled(isBusy)

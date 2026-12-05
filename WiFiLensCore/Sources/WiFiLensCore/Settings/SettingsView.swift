@@ -145,7 +145,8 @@ public struct SettingsView: View {
                             ).tag(WiFiLensAppearanceTheme.christmas.rawValue)
                         }
                         .pickerStyle(.segmented)
-                        .tint(ChristmasThemePalette.evergreen)
+                        .tint(appearance == WiFiLensAppearanceTheme.christmas.rawValue ? ChristmasThemePalette.evergreen : nil)
+                        .wiFiLensThemeSurface(.control, in: Capsule(), fallback: Color.clear)
                         .accessibilityIdentifier("settings-theme-picker")
                         Picker(
                             String(

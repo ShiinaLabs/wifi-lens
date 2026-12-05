@@ -3,11 +3,41 @@ import SwiftUI
 
 public enum ChristmasThemePalette {
     public static let evergreen = Color(red: 0.08, green: 0.25, blue: 0.18)
+    public static let accent = evergreen
     public static let deepEvergreen = Color(red: 0.03, green: 0.13, blue: 0.095)
     public static let cranberry = Color(red: 0.58, green: 0.13, blue: 0.17)
-    public static let gold = Color(red: 0.84, green: 0.60, blue: 0.22)
-    public static let snow = Color(red: 0.96, green: 0.95, blue: 0.90)
-    public static let frost = Color(red: 0.87, green: 0.92, blue: 0.87)
+    public static let gold = Color(red: 0.82, green: 0.63, blue: 0.31)
+    public static let snow = Color(red: 0.965, green: 0.961, blue: 0.934)
+    public static let frost = Color(red: 0.86, green: 0.91, blue: 0.86)
+    public static let card = Color(red: 0.998, green: 0.992, blue: 0.976)
+    public static let inset = Color(red: 0.914, green: 0.928, blue: 0.89)
+    public static let control = Color(red: 0.939, green: 0.949, blue: 0.918)
+    public static let toolbar = Color(red: 0.974, green: 0.97, blue: 0.937)
+    public static let tableRow = Color(red: 0.993, green: 0.988, blue: 0.961)
+    public static let alternateTableRow = Color(red: 0.956, green: 0.96, blue: 0.93)
+    public static let border = Color(red: 0.78, green: 0.82, blue: 0.76)
+
+    public static func surface(_ role: WiFiLensThemeSurfaceRole) -> Color {
+        switch role {
+        case .canvas: snow
+        case .card: card
+        case .inset: inset
+        case .control: control
+        case .toolbar: toolbar
+        case .tableRow: tableRow
+        case .alternateTableRow: alternateTableRow
+        }
+    }
+}
+
+public enum WiFiLensThemeSurfaceRole {
+    case canvas
+    case card
+    case inset
+    case control
+    case toolbar
+    case tableRow
+    case alternateTableRow
 }
 
 public enum WiFiLensAppearanceTheme: String, CaseIterable, Equatable, Sendable {
@@ -15,6 +45,52 @@ public enum WiFiLensAppearanceTheme: String, CaseIterable, Equatable, Sendable {
     case light
     case dark
     case christmas
+}
+
+private struct WiFiLensAppearanceThemeKey: EnvironmentKey {
+    static let defaultValue = WiFiLensAppearanceTheme.system
+}
+
+private struct WiFiLensAccentColorKey: EnvironmentKey {
+    static let defaultValue = Color.accentColor
+}
+
+public extension EnvironmentValues {
+    var wiFiLensAppearanceTheme: WiFiLensAppearanceTheme {
+        get { self[WiFiLensAppearanceThemeKey.self] }
+        set { self[WiFiLensAppearanceThemeKey.self] = newValue }
+    }
+
+    var wiFiLensAccentColor: Color {
+        get { self[WiFiLensAccentColorKey.self] }
+        set { self[WiFiLensAccentColorKey.self] = newValue }
+    }
+}
+
+private struct WiFiLensThemeSurfaceModifier<Surface: Shape, Fallback: ShapeStyle>: ViewModifier {
+    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
+    let role: WiFiLensThemeSurfaceRole
+    let shape: Surface
+    let fallback: Fallback
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if appearanceTheme == .christmas {
+            content.background(ChristmasThemePalette.surface(role), in: shape)
+        } else {
+            content.background(fallback, in: shape)
+        }
+    }
+}
+
+public extension View {
+    func wiFiLensThemeSurface<Surface: Shape, Fallback: ShapeStyle>(
+        _ role: WiFiLensThemeSurfaceRole,
+        in shape: Surface,
+        fallback: Fallback
+    ) -> some View {
+        modifier(WiFiLensThemeSurfaceModifier(role: role, shape: shape, fallback: fallback))
+    }
 }
 
 public enum ChristmasThemeInvitationActivation: Equatable, Sendable {

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SpectrumPanelView: View {
+    @AppStorage("appearance") private var appearance: String = "system"
     @Bindable var viewModel: ScannerViewModel
     let panelID: SpectrumPanelID
     let isVendorColumnAvailable: Bool
@@ -11,6 +12,10 @@ struct SpectrumPanelView: View {
     @Binding var hiddenColumns: Set<String>
     let canRemove: Bool
     let onRemove: (() -> Void)?
+
+    private var appearanceTheme: WiFiLensAppearanceTheme {
+        WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
+    }
 
     init(
         viewModel: ScannerViewModel,
@@ -42,6 +47,11 @@ struct SpectrumPanelView: View {
             chartContent
         }
         .padding(.trailing, 8)
+        .environment(\.wiFiLensAppearanceTheme, appearanceTheme)
+        .environment(
+            \.wiFiLensAccentColor,
+            appearanceTheme == .christmas ? ChristmasThemePalette.accent : .accentColor
+        )
     }
 
     // MARK: - Toolbar
@@ -60,6 +70,7 @@ struct SpectrumPanelView: View {
             }
             .pickerStyle(.menu)
             .frame(width: 180)
+            .wiFiLensThemeSurface(.control, in: RoundedRectangle(cornerRadius: 8), fallback: Color.clear)
             .accessibilityIdentifier("spectrum.\(panelID.rawValue).view-picker")
             .background {
                 GeometryReader { proxy in
@@ -108,7 +119,7 @@ struct SpectrumPanelView: View {
         .frame(minHeight: 24)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(.bar)
+        .wiFiLensThemeSurface(.toolbar, in: Rectangle(), fallback: .bar)
     }
 
     private var bandPanel: SpectrumBandPanel {
@@ -148,6 +159,7 @@ struct SpectrumPanelView: View {
                 }
                 .pickerStyle(.menu)
                 .frame(width: 140)
+                .wiFiLensThemeSurface(.control, in: RoundedRectangle(cornerRadius: 8), fallback: Color.clear)
                 .accessibilityIdentifier("spectrum.\(panelID.rawValue).band-picker")
                 .background {
                     GeometryReader { proxy in

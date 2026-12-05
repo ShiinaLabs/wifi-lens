@@ -709,33 +709,31 @@ private struct ChristmasThemeInvitationModifier: ViewModifier {
     let preferences: ChristmasThemePreferences
 
     func body(content: Content) -> some View {
-        content.sheet(
-            isPresented: Binding(
-                get: { isPresented },
-                set: { newValue in
-                    let wasPresented = isPresented
-                    isPresented = newValue
-                    if wasPresented && !newValue {
-                        preferences.dismissInvitation()
-                    }
+        content.overlay {
+            if isPresented {
+                ZStack {
+                    Rectangle()
+                        .fill(.black.opacity(0.24))
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            preferences.resolveInvitation(.keepCurrentTheme)
+                            isPresented = false
+                        }
+
+                    ChristmasThemeInvitationCard(
+                        onSwitch: {
+                            preferences.resolveInvitation(.switchToChristmas)
+                            isPresented = false
+                        },
+                        onKeep: {
+                            preferences.resolveInvitation(.keepCurrentTheme)
+                            isPresented = false
+                        }
+                    )
+                    .shadow(color: .black.opacity(0.28), radius: 24, y: 12)
                 }
-            )
-        ) {
-            ChristmasThemeInvitationCard(
-                onSwitch: {
-                    preferences.resolveInvitation(.switchToChristmas)
-                    isPresented = false
-                },
-                onKeep: {
-                    preferences.resolveInvitation(.keepCurrentTheme)
-                    isPresented = false
-                }
-            )
-            .frame(width: 480)
-            .padding(20)
-            .presentationDetents([.height(340)])
-            .presentationDragIndicator(.hidden)
-            .presentationBackground(ChristmasThemePalette.snow)
+                .transition(.opacity)
+            }
         }
     }
 }
@@ -745,59 +743,107 @@ private struct ChristmasThemeInvitationCard: View {
     let onKeep: () -> Void
 
     var body: some View {
-        VStack(spacing: 18) {
-            Text(
-                String(
-                    localized: "seasonal.christmas.invitation.title",
-                    comment: "Christmas theme invitation title")
-            )
-            .font(.system(size: 26, weight: .semibold, design: .serif))
-            .foregroundStyle(ChristmasThemePalette.deepEvergreen)
+        VStack(spacing: 0) {
+            ZStack {
+                Rectangle()
+                    .fill(ChristmasThemePalette.deepEvergreen)
+                    .frame(width: 440, height: 160)
+                    .overlay {
+                        LinearGradient(
+                            colors: [.clear, ChristmasThemePalette.deepEvergreen.opacity(0.18)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
 
-            Text(
-                String(
-                    localized: "seasonal.christmas.invitation.message",
-                    comment: "Brief explanation of the Christmas theme invitation")
-            )
-            .font(.body)
-            .foregroundStyle(ChristmasThemePalette.deepEvergreen.opacity(0.78))
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 365)
+                Image("ChristmasInvitationWreath")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 444, height: 164, alignment: .center)
+                    .clipped()
+                    .offset(y: 2)
+                    .compositingGroup()
 
-            VStack(spacing: 10) {
-                Button(action: onSwitch) {
-                    Label(
-                        String(
-                            localized: "seasonal.christmas.invitation.switch",
-                            comment: "Choose the Christmas theme from its invitation"),
-                        systemImage: "gift.fill"
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(ChristmasThemePalette.cranberry)
-
-                Button(action: onKeep) {
-                    Text(
-                        String(
-                            localized: "seasonal.christmas.invitation.keep",
-                            comment: "Keep the current theme from the Christmas invitation")
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                }
-                .buttonStyle(.bordered)
-                .tint(ChristmasThemePalette.evergreen)
+                Image(systemName: "wifi")
+                    .font(.system(size: 34, weight: .medium))
+                    .foregroundStyle(ChristmasThemePalette.gold)
+                    .shadow(color: .black.opacity(0.32), radius: 5, x: 0, y: 2)
             }
-            .frame(maxWidth: 350)
+            .frame(width: 440, height: 160)
+            .accessibilityHidden(true)
+
+            VStack(spacing: 16) {
+                Text(
+                    String(
+                        localized: "seasonal.christmas.invitation.title",
+                        comment: "Christmas theme invitation title")
+                )
+                .font(.system(size: 24, weight: .semibold, design: .serif))
+                .foregroundStyle(ChristmasThemePalette.deepEvergreen)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+                Text(
+                    String(
+                        localized: "seasonal.christmas.invitation.message",
+                        comment: "Brief explanation of the Christmas theme invitation")
+                )
+                .font(.body)
+                .foregroundStyle(ChristmasThemePalette.deepEvergreen.opacity(0.78))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 360)
+
+                HStack(spacing: 12) {
+                    Button(action: onKeep) {
+                        Text(
+                            String(
+                                localized: "seasonal.christmas.invitation.keep",
+                                comment: "Keep the current theme from the Christmas invitation")
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(ChristmasThemePalette.evergreen)
+                    .controlSize(.large)
+
+                    Button(action: onSwitch) {
+                        Label(
+                            String(
+                                localized: "seasonal.christmas.invitation.switch",
+                                comment: "Choose the Christmas theme from its invitation"),
+                            systemImage: "gift.fill"
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(ChristmasThemePalette.cranberry)
+                    .controlSize(.large)
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 22)
+            .padding(.bottom, 24)
         }
-        .padding(30)
-        .frame(width: 480)
-        .background(ChristmasThemePalette.snow)
+        .frame(width: 440)
+        .background(ChristmasThemePalette.card, in: RoundedRectangle(cornerRadius: 22))
+        .clipShape(RoundedRectangle(cornerRadius: 22))
     }
 }
+
+#if DEBUG
+    #Preview("Christmas invitation") {
+        ChristmasThemeInvitationCard(onSwitch: {}, onKeep: {})
+            .frame(width: 440)
+            .background(ChristmasThemePalette.card, in: RoundedRectangle(cornerRadius: 22))
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .padding(24)
+            .background(ChristmasThemePalette.snow)
+            .preferredColorScheme(.light)
+    }
+#endif
 
 extension ProcessInfo {
     /// True while the app process hosts a unit test bundle. `xcodebuild test`
@@ -2101,10 +2147,15 @@ struct WiFiLensApp: App {
                 hostWindow: hostWindow
             )
         }
+        .environment(\.wiFiLensAppearanceTheme, WiFiLensAppearanceTheme(rawValue: appearance) ?? .system)
+        .environment(
+            \.wiFiLensAccentColor,
+            appearance == WiFiLensAppearanceTheme.christmas.rawValue ? ChristmasThemePalette.accent : .accentColor
+        )
         .preferredColorScheme(colorScheme)
         .tint(
             appearance == WiFiLensAppearanceTheme.christmas.rawValue
-                ? ChristmasThemePalette.evergreen
+                ? ChristmasThemePalette.accent
                 : nil
         )
         .background(
@@ -2118,7 +2169,7 @@ struct WiFiLensApp: App {
         switch appearance {
         case "light": return .light
         case "dark": return .dark
-        case WiFiLensAppearanceTheme.christmas.rawValue: return systemColorScheme
+        case WiFiLensAppearanceTheme.christmas.rawValue: return .light
         default: return systemColorScheme
         }
     }

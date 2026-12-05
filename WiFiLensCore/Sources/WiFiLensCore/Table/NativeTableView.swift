@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 public struct NativeTableView: NSViewRepresentable {
+    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
     let rows: [NetworkTableRow]
     @Binding var selectedID: String?
     @Binding var sortOrder: [NSSortDescriptor]
@@ -31,7 +32,8 @@ public struct NativeTableView: NSViewRepresentable {
     public func makeCoordinator() -> Coordinator {
         Coordinator(
             rows: rows, selectedID: $selectedID, sortOrder: $sortOrder, hiddenColumns: $hiddenColumns,
-            onToggleVisibility: onToggleVisibility, onToggleVisibilityLocked: onToggleVisibilityLocked)
+            appearanceTheme: appearanceTheme, onToggleVisibility: onToggleVisibility,
+            onToggleVisibilityLocked: onToggleVisibilityLocked)
     }
 
     public func makeNSView(context: Context) -> NSScrollView {
@@ -39,7 +41,10 @@ public struct NativeTableView: NSViewRepresentable {
         tableView.delegate = context.coordinator
         tableView.dataSource = context.coordinator
         tableView.headerView = NSTableHeaderView()
-        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.usesAlternatingRowBackgroundColors = appearanceTheme != .christmas
+        tableView.backgroundColor = appearanceTheme == .christmas
+            ? NSColor(ChristmasThemePalette.surface(.canvas))
+            : .textBackgroundColor
         tableView.rowHeight = 20
         tableView.allowsMultipleSelection = false
         tableView.allowsEmptySelection = true
@@ -184,6 +189,7 @@ public struct NativeTableView: NSViewRepresentable {
 
         let scrollView = NSScrollView()
         scrollView.documentView = tableView
+        scrollView.drawsBackground = appearanceTheme != .christmas
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
@@ -192,6 +198,16 @@ public struct NativeTableView: NSViewRepresentable {
 
     public func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let tableView = scrollView.documentView as? NSTableView else { return }
+
+        if context.coordinator.appearanceTheme != appearanceTheme {
+            context.coordinator.appearanceTheme = appearanceTheme
+            tableView.usesAlternatingRowBackgroundColors = appearanceTheme != .christmas
+            tableView.backgroundColor = appearanceTheme == .christmas
+                ? NSColor(ChristmasThemePalette.surface(.canvas))
+                : .textBackgroundColor
+            scrollView.drawsBackground = appearanceTheme != .christmas
+            tableView.reloadData()
+        }
 
         let vendorColumnsChanged = updateVendorColumn(in: tableView)
 
@@ -287,6 +303,7 @@ public struct NativeTableView: NSViewRepresentable {
         var hiddenColumns: Binding<Set<String>>
         var onToggleVisibility: ((String) -> Void)?
         var onToggleVisibilityLocked: ((String) -> Void)?
+        var appearanceTheme: WiFiLensAppearanceTheme
         weak var tableView: NSTableView?
         var previousSelectedID: String?
         /// Column identifiers that have already been auto-sized. Once a column
@@ -299,13 +316,15 @@ public struct NativeTableView: NSViewRepresentable {
 
         init(
             rows: [NetworkTableRow], selectedID: Binding<String?>, sortOrder: Binding<[NSSortDescriptor]>,
-            hiddenColumns: Binding<Set<String>>, onToggleVisibility: ((String) -> Void)?,
+            hiddenColumns: Binding<Set<String>>, appearanceTheme: WiFiLensAppearanceTheme,
+            onToggleVisibility: ((String) -> Void)?,
             onToggleVisibilityLocked: ((String) -> Void)?
         ) {
             self.rows = rows
             self.selectedID = selectedID
             self.sortOrder = sortOrder
             self.hiddenColumns = hiddenColumns
+            self.appearanceTheme = appearanceTheme
             self.onToggleVisibility = onToggleVisibility
             self.onToggleVisibilityLocked = onToggleVisibilityLocked
             self.previousSelectedID = selectedID.wrappedValue
@@ -313,6 +332,14 @@ public struct NativeTableView: NSViewRepresentable {
 
         public func numberOfRows(in tableView: NSTableView) -> Int {
             rows.count
+        }
+
+        public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            guard appearanceTheme == .christmas else { return nil }
+            let rowView = NSTableRowView()
+            let role: WiFiLensThemeSurfaceRole = row.isMultiple(of: 2) ? .tableRow : .alternateTableRow
+            rowView.backgroundColor = NSColor(ChristmasThemePalette.surface(role))
+            return rowView
         }
 
         public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
