@@ -280,6 +280,7 @@
 		F9A000000000000000000009 /* ChartLens in Frameworks */ = {isa = PBXBuildFile; productRef = F9A00000000000000000000A /* ChartLens */; };
 		F9A00000000000000000000B /* Logging in Frameworks */ = {isa = PBXBuildFile; productRef = F9A00000000000000000000C /* Logging */; };
 		F9F805E58D68C0B1EC2A830A /* SystemDiagnosticRouteSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B00D8B266302BF5F6C0BBD4 /* SystemDiagnosticRouteSource.swift */; };
+		FB00B7F730C324B2005A3313 /* ChristmasThemeAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB01969030C324B2001B5FDB /* ChristmasThemeAvailabilityTests.swift */; };
 		FB0573B42FBBEAE4005F8214 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = FB0573B32FBBEAE4005F8214 /* MCP */; };
 		FB0573C02FBC47CC005F8214 /* Logging.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0573BF2FBC47CC005F8214 /* Logging.swift */; };
 		FB0573C12FBBFC31005F8215 /* ProFeaturePlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0573C02FBBFC31005F8215 /* ProFeaturePlaceholderView.swift */; };
@@ -301,9 +302,11 @@
 		FBA000280000000000000028 /* RoamingPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBA0002B00000000000000002B /* RoamingPageTests.swift */; };
 		FBA0002A00000000000000002A /* BLEScannerPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBA0002D00000000000000002D /* BLEScannerPageTests.swift */; };
 		FBA0002C00000000000000002C /* SettingsPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBA0002F00000000000000002F /* SettingsPageTests.swift */; };
+		FBA9DAC030C3246D003678E4 /* ChristmasThemePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBAAB56E30C3246D0064B9B2 /* ChristmasThemePreferences.swift */; };
 		FBA9F559DD69721C0606D932 /* SnapshotToChartAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DF6EC372BC36F1607E2F09B /* SnapshotToChartAdapter.swift */; };
 		FBB1F0AC2FC61E3D00E9D2C6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FBB1F0AB2FC61E3D00E9D2C6 /* Localizable.xcstrings */; };
 		FBB2CA8E2FC0E14000FC2D2C /* BuildConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB2CA8B2FC0E14000FC2D2C /* BuildConfig.swift */; };
+		FBBB4BED30C3247100DE9C58 /* ChristmasThemePreferencesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBBCD47730C32471004F7309 /* ChristmasThemePreferencesTests.swift */; };
 		FBBD16992FD062F60093F940 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FBBD16982FD062F60093F940 /* PrivacyInfo.xcprivacy */; };
 		FBBD169C2FD063630093F940 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FBBD169B2FD063630093F940 /* Assets.xcassets */; };
 		FBD329502FC500000057B038 /* MetricKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBD329512FC500000057B038 /* MetricKitManager.swift */; };
@@ -654,6 +657,7 @@
 		F7173CE6AE63BE7EC49A5E5D /* SpectrumHeatmapMetalBackendTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpectrumHeatmapMetalBackendTests.swift; sourceTree = "<group>"; };
 		F76B26ECD9862846300DFB24 /* SpectrumHeatmapComputeBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpectrumHeatmapComputeBackend.swift; sourceTree = "<group>"; };
 		FA6C567C46EA7104BCFA0272 /* PipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineTests.swift; sourceTree = "<group>"; };
+		FB01969030C324B2001B5FDB /* ChristmasThemeAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasThemeAvailabilityTests.swift; sourceTree = "<group>"; };
 		FB0573BF2FBC47CC005F8214 /* Logging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logging.swift; sourceTree = "<group>"; };
 		FB0573C02FBBFC31005F8215 /* ProFeaturePlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProFeaturePlaceholderView.swift; sourceTree = "<group>"; };
 		FB0573C12FBC47F1005F8214 /* CrashReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporter.swift; sourceTree = "<group>"; };
@@ -675,8 +679,10 @@
 		FBA0002B00000000000000002B /* RoamingPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoamingPageTests.swift; sourceTree = "<group>"; };
 		FBA0002D00000000000000002D /* BLEScannerPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEScannerPageTests.swift; sourceTree = "<group>"; };
 		FBA0002F00000000000000002F /* SettingsPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPageTests.swift; sourceTree = "<group>"; };
+		FBAAB56E30C3246D0064B9B2 /* ChristmasThemePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasThemePreferences.swift; sourceTree = "<group>"; };
 		FBB1F0AB2FC61E3D00E9D2C6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		FBB2CA8B2FC0E14000FC2D2C /* BuildConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildConfig.swift; sourceTree = "<group>"; };
+		FBBCD47730C32471004F7309 /* ChristmasThemePreferencesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasThemePreferencesTests.swift; sourceTree = "<group>"; };
 		FBBD16982FD062F60093F940 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		FBBD169B2FD063630093F940 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FBD329512FC500000057B038 /* MetricKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricKitManager.swift; sourceTree = "<group>"; };
@@ -1048,6 +1054,7 @@
 				BFC3942E20EE59E26F5957D3 /* SpectrumModelTests.swift */,
 				A78B8BD68CA5900EC1C6BC42 /* SSIDColorHasherTests.swift */,
 				2D91390E06FCC12DBA0C867B /* ThroughputMonitorTests.swift */,
+				FBBCD47730C32471004F7309 /* ChristmasThemePreferencesTests.swift */,
 			);
 			path = WiFiLensCoreTests;
 			sourceTree = "<group>";
@@ -1389,6 +1396,7 @@
 				30F1900702212DF708F1D1B0 /* MACVendorDatabaseUpdateSheet.swift */,
 				59593DC4F8361B2526A85B97 /* SettingsView.swift */,
 				3950EE766274E0625D49E9B2 /* WiFiLensUpdateChecking.swift */,
+				FBAAB56E30C3246D0064B9B2 /* ChristmasThemePreferences.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -1487,6 +1495,7 @@
 				A1C4E7BE2F0148D3B6E90A27 /* DetailPageHorizontalOverflowTests.swift */,
 				D10000000000000000000001 /* OverviewVisualStyleTests.swift */,
 				248807E6B493421280DF87A4 /* WhatsNew */,
+				FB01969030C324B2001B5FDB /* ChristmasThemeAvailabilityTests.swift */,
 			);
 			path = WiFiLensTests;
 			sourceTree = "<group>";
@@ -1834,6 +1843,7 @@
 				C94E78B4E1D29F278D5A4BFD /* APRadarSignalProcessorTests.swift in Sources */,
 				F5CB685AD7407C0619390870 /* APRadarSoundSynthesizerTests.swift in Sources */,
 				28199D9AC03B2660F3A03F2B /* APRadarViewModelTests.swift in Sources */,
+				FBBB4BED30C3247100DE9C58 /* ChristmasThemePreferencesTests.swift in Sources */,
 				8D33F5DFFA2D586252F02E48 /* BLEModelTests.swift in Sources */,
 				3D85BE1C4AC712E53C4A8D63 /* BandChartViewModelTests.swift in Sources */,
 				30313563A800753036185D61 /* BandPanelSelectionTests.swift in Sources */,
@@ -1934,6 +1944,7 @@
 				9BD2B2F4F57A4CCF8F385AC6 /* GuidancePolicy.swift in Sources */,
 				C8B85B473AE362E4E0369CBB /* GuidanceState.swift in Sources */,
 				779BC1247711A4383FE875AD /* GuidanceStateStore.swift in Sources */,
+				FBA9DAC030C3246D003678E4 /* ChristmasThemePreferences.swift in Sources */,
 				46DC9C1CEF7DDE97168B4B1C /* ProInvitationCard.swift in Sources */,
 				2390AAA183666B1E3BE6A63D /* HTTPSControlEndpointCheck.swift in Sources */,
 				4F16E320A83519F31041DD4E /* IPv6ControlEndpointCheck.swift in Sources */,
@@ -2072,6 +2083,7 @@
 				MV0000000000000000000041 /* MACVendorDatabaseReminderTests.swift in Sources */,
 				MV0000000000000000000017 /* MACVendorDatabaseStoreTests.swift in Sources */,
 				MV0000000000000000000009 /* MACVendorCSVParserTests.swift in Sources */,
+				FB00B7F730C324B2005A3313 /* ChristmasThemeAvailabilityTests.swift in Sources */,
 				G900000000000000000000BC /* GuidanceStateStoreTests.swift in Sources */,
 				G900000000000000000000BF /* GuidancePolicyTests.swift in Sources */,
 				FB47A0EC30B9A78300ABEA62 /* AnalyzerTests.swift in Sources */,

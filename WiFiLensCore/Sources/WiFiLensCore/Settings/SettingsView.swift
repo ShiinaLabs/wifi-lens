@@ -137,8 +137,15 @@ public struct SettingsView: View {
                                 "light")
                             Text(String(localized: "common.label.dark", comment: "Dark appearance theme option")).tag(
                                 "dark")
+                            Label(
+                                String(
+                                    localized: "settings.appearance.theme_christmas",
+                                    comment: "Christmas appearance theme option"),
+                                systemImage: "gift.fill"
+                            ).tag(WiFiLensAppearanceTheme.christmas.rawValue)
                         }
                         .pickerStyle(.segmented)
+                        .tint(ChristmasThemePalette.evergreen)
                         .accessibilityIdentifier("settings-theme-picker")
                         Picker(
                             String(
@@ -629,12 +636,25 @@ public struct SettingsView: View {
                     }
                 }
                 .formStyle(.grouped)
+                .scrollContentBackground(
+                    appearance == WiFiLensAppearanceTheme.christmas.rawValue ? .hidden : .visible
+                )
+                .background(
+                    appearance == WiFiLensAppearanceTheme.christmas.rawValue
+                        ? ChristmasThemePalette.snow
+                        : Color.clear
+                )
                 .frame(maxWidth: 520)
                 .padding(.vertical, 16)
                 Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            appearance == WiFiLensAppearanceTheme.christmas.rawValue
+                ? ChristmasThemePalette.snow
+                : Color.clear
+        )
         .accessibilityIdentifier("settings-scroll-view")
         .sheet(isPresented: $showsOpenSourceLicenses) {
             OpenSourceLicensesView(identity: configuration.identity)
