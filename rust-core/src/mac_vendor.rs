@@ -1093,7 +1093,7 @@ pub unsafe extern "C" fn wifi_lens_mac_vendor_parse_database(
         .map_err(|error| {
             let detail = failure_detail(&error);
             let detail_offset = 0;
-            let mut failure_value = failure_from_error(&error, detail_offset);
+            let failure_value = failure_from_error(&error, detail_offset);
             unsafe {
                 *failure_text_length = detail.len();
             }
