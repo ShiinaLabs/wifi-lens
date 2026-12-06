@@ -13,7 +13,7 @@ import SwiftUI
     import Sparkle
 #endif
 
-#if DEBUG && PRO
+#if DEBUG
 extension Notification.Name {
     static let debugShowChristmasThemeInvitation = Notification.Name("WiFiLens.debug.showChristmasThemeInvitation")
 }
@@ -661,7 +661,7 @@ private struct AppRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             presentChristmasThemeInvitationIfEligible()
         }
-        #if DEBUG && PRO
+        #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .debugShowChristmasThemeInvitation)) { notification in
                 guard let hostWindow,
                     let targetWindow = notification.object as? NSWindow,
@@ -2107,7 +2107,15 @@ struct WiFiLensApp: App {
                         )
                     #else
                         EditionAppShell.debugCommands(
-                            showMainWindow: { showMainWindow(route: $0) }
+                            showMainWindow: { showMainWindow(route: $0) },
+                            showChristmasThemeInvitation: {
+                                openMainWindow()
+                                guard let mainWindow = mainWindowLifecycle.activeWindow else { return }
+                                NotificationCenter.default.post(
+                                    name: .debugShowChristmasThemeInvitation,
+                                    object: mainWindow
+                                )
+                            }
                         )
                     #endif
                 #endif

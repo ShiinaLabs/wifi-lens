@@ -34,6 +34,7 @@ public struct SettingsView: View {
     @AppStorage("mcpEnabled") private var mcpEnabled: Bool = false
     @AppStorage("mcpPort") private var mcpPort: Int = AppEnvironment.current.defaultMCPPort
     @AppStorage("appearance") private var appearance: String = "system"
+    @AppStorage(ChristmasThemePreferences.invitationHandledStorageKey) private var christmasInvitationHandled = false
     @AppStorage(OverviewVisualStyle.storageKey) private var overviewVisualStyleRaw = OverviewVisualStyle.system.rawValue
     @AppStorage("hideTitleBadge") private var hideTitleBadge = true
     @AppStorage("menuBarEnabled") private var menuBarEnabled = true
@@ -137,12 +138,17 @@ public struct SettingsView: View {
                                 "light")
                             Text(String(localized: "common.label.dark", comment: "Dark appearance theme option")).tag(
                                 "dark")
-                            Label(
-                                String(
-                                    localized: "settings.appearance.theme_christmas",
-                                    comment: "Christmas appearance theme option"),
-                                systemImage: "gift.fill"
-                            ).tag(WiFiLensAppearanceTheme.christmas.rawValue)
+                            if ChristmasThemePreferences.isChristmasThemeSelectable(
+                                invitationHandled: christmasInvitationHandled,
+                                selectedTheme: WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
+                            ) {
+                                Label(
+                                    String(
+                                        localized: "settings.appearance.theme_christmas",
+                                        comment: "Christmas appearance theme option"),
+                                    systemImage: "gift.fill"
+                                ).tag(WiFiLensAppearanceTheme.christmas.rawValue)
+                            }
                         }
                         .pickerStyle(.segmented)
                         .tint(appearance == WiFiLensAppearanceTheme.christmas.rawValue ? ChristmasThemePalette.evergreen : nil)

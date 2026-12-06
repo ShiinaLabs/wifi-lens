@@ -5,9 +5,20 @@ import Testing
 
 @MainActor
 struct OSSChristmasThemeAvailabilityTests {
-    @Test("OSS exposes the Christmas theme through the shared appearance settings")
-    func christmasThemeIsAvailableInOSS() {
+    @Test("OSS unlocks the Christmas theme setting after the invitation is handled")
+    func christmasThemeSettingUnlocksAfterInvitation() {
         #expect(EditionAssemblyProvider.configuration.identity == .openSource)
-        #expect(WiFiLensAppearanceTheme.allCases.contains(.christmas))
+        #expect(
+            !ChristmasThemePreferences.isChristmasThemeSelectable(
+                invitationHandled: false,
+                selectedTheme: .system
+            )
+        )
+        #expect(
+            ChristmasThemePreferences.isChristmasThemeSelectable(
+                invitationHandled: true,
+                selectedTheme: .system
+            )
+        )
     }
 }

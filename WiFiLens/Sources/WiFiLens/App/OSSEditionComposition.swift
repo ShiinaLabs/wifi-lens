@@ -251,9 +251,36 @@ enum OSSEditionAssembly {
         /// whole menu is compiled out of Release builds.
         @MainActor
         static func debugCommands(
-            showMainWindow: @escaping (SidebarPage) -> Void
+            showMainWindow: @escaping (SidebarPage) -> Void,
+            showChristmasThemeInvitation: @escaping () -> Void
         ) -> some Commands {
             CommandMenu("Debug") {
+                Menu("Christmas Theme") {
+                    Button("Show Invitation Now") {
+                        showChristmasThemeInvitation()
+                    }
+                    Button("Activate Christmas Theme") {
+                        UserDefaults.standard.set(
+                            WiFiLensAppearanceTheme.christmas.rawValue,
+                            forKey: ChristmasThemePreferences.appearanceStorageKey
+                        )
+                        UserDefaults.standard.set(
+                            true,
+                            forKey: ChristmasThemePreferences.invitationHandledStorageKey
+                        )
+                    }
+                    Button("Reset Christmas Theme State") {
+                        UserDefaults.standard.set(
+                            WiFiLensAppearanceTheme.system.rawValue,
+                            forKey: ChristmasThemePreferences.appearanceStorageKey
+                        )
+                        UserDefaults.standard.set(
+                            false,
+                            forKey: ChristmasThemePreferences.invitationHandledStorageKey
+                        )
+                    }
+                }
+                Divider()
                 Picker(
                     "Gateway Supplemental Trace",
                     selection: Binding(
@@ -417,8 +444,14 @@ enum EditionAppShell {
 
     #if DEBUG
         @MainActor
-        static func debugCommands(showMainWindow: @escaping (SidebarPage) -> Void) -> some Commands {
-            OSSEditionAssembly.debugCommands(showMainWindow: showMainWindow)
+        static func debugCommands(
+            showMainWindow: @escaping (SidebarPage) -> Void,
+            showChristmasThemeInvitation: @escaping () -> Void
+        ) -> some Commands {
+            OSSEditionAssembly.debugCommands(
+                showMainWindow: showMainWindow,
+                showChristmasThemeInvitation: showChristmasThemeInvitation
+            )
         }
     #endif
 

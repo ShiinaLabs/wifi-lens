@@ -127,6 +127,13 @@ struct ChristmasThemePreferencesTests {
         #expect(WiFiLensAppearanceTheme.allCases == [.system, .light, .dark, .christmas])
     }
 
+    @Test("the Christmas theme stays hidden until an invitation is handled")
+    func christmasThemeSelectionUnlocksAfterInvitation() {
+        #expect(!ChristmasThemePreferences.isChristmasThemeSelectable(invitationHandled: false, selectedTheme: .system))
+        #expect(ChristmasThemePreferences.isChristmasThemeSelectable(invitationHandled: true, selectedTheme: .light))
+        #expect(ChristmasThemePreferences.isChristmasThemeSelectable(invitationHandled: false, selectedTheme: .christmas))
+    }
+
     private func makeDefaults() -> (String, UserDefaults) {
         let suiteName = "ChristmasThemePreferencesTests.\(UUID().uuidString)"
         return (suiteName, UserDefaults(suiteName: suiteName)!)

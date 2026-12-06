@@ -13,6 +13,7 @@ public struct OverviewView: View {
     @Bindable var viewModel: ScannerViewModel
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
     @AppStorage(OverviewVisualStyle.storageKey) private var overviewVisualStyleRaw = OverviewVisualStyle.system.rawValue
 
     @ObservedObject var store: WiFiObservationStore
@@ -106,6 +107,51 @@ public struct OverviewView: View {
             .frame(height: 360)
             .frame(maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea()
+
+            if appearanceTheme == .christmas {
+                GeometryReader { geometry in
+                    let cardWidth: CGFloat = 640
+                    let leftGutter = max(0, (geometry.size.width - cardWidth) / 2 - 24)
+
+                    ZStack(alignment: .topLeading) {
+                        LinearGradient(
+                            colors: [
+                                ChristmasThemePalette.evergreen.opacity(0.14),
+                                ChristmasThemePalette.evergreen.opacity(0.065),
+                                .clear,
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 380)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .ignoresSafeArea()
+
+                        RadialGradient(
+                            colors: [
+                                ChristmasThemePalette.frost.opacity(0.34),
+                                ChristmasThemePalette.frost.opacity(0.14),
+                                .clear,
+                            ],
+                            center: .bottomLeading,
+                            startRadius: 12,
+                            endRadius: 500
+                        )
+                        .ignoresSafeArea()
+
+                        if leftGutter > 96 {
+                            Image("ChristmasOverviewSnowflakes")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: leftGutter, height: geometry.size.height * 0.76, alignment: .topLeading)
+                                .opacity(0.52)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
 
             if overviewVisualStyle == .worldMap {
                 EqualEarthWorldMapBackdrop(colorScheme: colorScheme)

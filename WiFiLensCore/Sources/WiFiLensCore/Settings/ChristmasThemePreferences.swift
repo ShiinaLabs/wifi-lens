@@ -128,6 +128,13 @@ public final class ChristmasThemePreferences {
         set { defaults.set(newValue, forKey: Self.invitationHandledStorageKey) }
     }
 
+    nonisolated static func isChristmasThemeSelectable(
+        invitationHandled: Bool,
+        selectedTheme: WiFiLensAppearanceTheme
+    ) -> Bool {
+        invitationHandled || selectedTheme == .christmas
+    }
+
     public func shouldPresentInvitation(
         at date: Date,
         activation: ChristmasThemeInvitationActivation,
