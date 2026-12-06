@@ -127,6 +127,7 @@ struct NetworkTableRowTests {
             selectedID: .constant(nil),
             sortOrder: .constant([]),
             hiddenColumns: .constant([]),
+            appearanceTheme: .system,
             onToggleVisibility: { visibilityID = $0 },
             onToggleVisibilityLocked: { lockID = $0 }
         )
