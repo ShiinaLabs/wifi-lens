@@ -6,6 +6,7 @@ import SwiftUI
 /// queries the coordinator's `pendingInvitation` and never filters moments
 /// itself. Every action routes through the invitation's `id`.
 struct ProInvitationCard: View {
+    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
     let invitation: GuidanceCoordinator.InvitationPresentation
     let guidance: GuidanceCoordinator
     /// Whether the host's own page is the active one. Pass SwiftUI-observable
@@ -38,9 +39,14 @@ struct ProInvitationCard: View {
             Label {
                 Text(String(localized: "guidance.invitation.title", comment: "Invitation card title"))
                     .font(.headline)
+                    .foregroundStyle(
+                        appearanceTheme == .christmas ? ChristmasThemePalette.deepEvergreen : Color.primary
+                    )
             } icon: {
-                Image(systemName: "sparkles")
-                    .foregroundStyle(Color.accentColor)
+                Image(systemName: appearanceTheme == .christmas ? "gift.fill" : "sparkles")
+                    .foregroundStyle(
+                        appearanceTheme == .christmas ? ChristmasThemePalette.cranberry : Color.accentColor
+                    )
             }
 
             Text(
@@ -50,7 +56,11 @@ struct ProInvitationCard: View {
                 )
             )
             .font(.callout)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(
+                appearanceTheme == .christmas
+                    ? ChristmasThemePalette.deepEvergreen.opacity(0.78)
+                    : Color.secondary
+            )
 
             HStack(spacing: 8) {
                 Button {
@@ -62,6 +72,7 @@ struct ProInvitationCard: View {
                             comment: "Open the Pro product page in the App Store"))
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(appearanceTheme == .christmas ? ChristmasThemePalette.evergreen : Color.accentColor)
                 .disabled(!isOwnerWindow)
                 .accessibilityIdentifier("guidance-invitation-view-pro")
 
@@ -77,7 +88,16 @@ struct ProInvitationCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .background(
+            appearanceTheme == .christmas ? ChristmasThemePalette.card : Color.accentColor.opacity(0.06),
+            in: RoundedRectangle(cornerRadius: appearanceTheme == .christmas ? 14 : 10)
+        )
+        .overlay {
+            if appearanceTheme == .christmas {
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(ChristmasThemePalette.border, lineWidth: 1)
+            }
+        }
         .task(id: isHostVisible && isInVisibleArea) {
             while !Task.isCancelled {
                 if isActuallyVisible && isInVisibleArea {

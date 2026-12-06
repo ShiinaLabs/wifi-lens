@@ -1,11 +1,67 @@
 import AppKit
 import SwiftUI
 
-public struct SecondaryToolbarCapsule: NSViewRepresentable {
+public struct SecondaryToolbarCapsule: View {
+    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
     private let descriptor: SecondaryToolbarDescriptor
     @Binding private var selection: SecondaryToolbarItemID
 
     public init(descriptor: SecondaryToolbarDescriptor, selection: Binding<SecondaryToolbarItemID>) {
+        self.descriptor = descriptor
+        _selection = selection
+    }
+
+    @ViewBuilder
+    public var body: some View {
+        if appearanceTheme == .christmas {
+            HStack(spacing: 0) {
+                ForEach(descriptor.items, id: \.id) { item in
+                    let isSelected = selection == item.id
+                    Button {
+                        selection = item.id
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(item.title)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.88)
+                            if item.isLocked {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                        }
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(isSelected ? Color.white : ChristmasThemePalette.deepEvergreen)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .background(
+                            isSelected ? ChristmasThemePalette.accent : .clear,
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityValue(isSelected ? "Selected" : "Not selected")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("secondary-toolbar-\(item.id.rawValue)")
+                }
+            }
+            .padding(4)
+            .wiFiLensThemeSurface(.control, in: Capsule(), fallback: Color.clear)
+            .overlay(Capsule().stroke(ChristmasThemePalette.border, lineWidth: 1))
+            .frame(width: descriptor.items.reduce(CGFloat.zero) { $0 + ($1.isLocked ? 126 : 116) })
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("secondary-toolbar")
+        } else {
+            NativeSecondaryToolbarCapsule(descriptor: descriptor, selection: $selection)
+        }
+    }
+}
+
+private struct NativeSecondaryToolbarCapsule: NSViewRepresentable {
+    private let descriptor: SecondaryToolbarDescriptor
+    @Binding private var selection: SecondaryToolbarItemID
+
+    init(descriptor: SecondaryToolbarDescriptor, selection: Binding<SecondaryToolbarItemID>) {
         self.descriptor = descriptor
         _selection = selection
     }
@@ -22,7 +78,6 @@ public struct SecondaryToolbarCapsule: NSViewRepresentable {
             target: target,
             action: action
         )
-        control.segmentStyle = .capsule
         control.segmentDistribution = .fillEqually
         control.controlSize = .large
         control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
@@ -30,6 +85,7 @@ public struct SecondaryToolbarCapsule: NSViewRepresentable {
         control.translatesAutoresizingMaskIntoConstraints = false
         control.setAccessibilityIdentifier("secondary-toolbar")
         control.setAccessibilityLabel(descriptor.items.map(\.title).joined(separator: ", "))
+        control.segmentStyle = .capsule
 
         if #available(macOS 26.0, *) {
             control.borderShape = .capsule

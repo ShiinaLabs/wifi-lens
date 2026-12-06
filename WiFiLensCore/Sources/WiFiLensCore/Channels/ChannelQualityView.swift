@@ -175,7 +175,7 @@ public struct ChannelQualityView: View {
                             String(localized: "channels.table.col.class", comment: "Regulatory class column header"),
                             .classification)
                     }
-                    .background(.bar)
+                    .wiFiLensThemeSurface(.toolbar, in: Rectangle(), fallback: .bar)
 
                     ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, ch in
                         Divider()

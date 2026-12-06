@@ -66,6 +66,8 @@ private struct BluetoothIconShape: Shape {
 }
 
 public struct SidebarView: View {
+    @Environment(\.wiFiLensAccentColor) private var iconTint
+    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
     @Binding var selectedPage: SidebarPage
     var isWiFiAvailable: Bool
     var configuration: WiFiLensEditionConfiguration
@@ -86,7 +88,12 @@ public struct SidebarView: View {
     public var body: some View {
         List(selection: $selectedPage) {
             Section {
-                Label(SidebarPage.overview.label, systemImage: SidebarPage.overview.icon)
+                Label {
+                    Text(SidebarPage.overview.label)
+                } icon: {
+                    Image(systemName: SidebarPage.overview.icon)
+                        .foregroundStyle(iconTint)
+                }
                     .tag(SidebarPage.overview)
                     .accessibilityIdentifier("sidebar-overview")
             }
@@ -103,9 +110,7 @@ public struct SidebarView: View {
                             title: { Text(page.label) },
                             icon: {
                                 BluetoothIconShape()
-                                    .stroke(
-                                        .foreground, style: .init(lineWidth: 1.1, lineCap: .round, lineJoin: .round)
-                                    )
+                                    .stroke(iconTint, style: .init(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
                                     .frame(width: 16, height: 16)
                                     .accessibilityHidden(true)
                             }
@@ -147,10 +152,31 @@ public struct SidebarView: View {
             }
             Section {
                 sidebarGroupTitle(.settings)
-                Label(SidebarPage.settings.label, systemImage: SidebarPage.settings.icon)
+                Label {
+                    Text(SidebarPage.settings.label)
+                } icon: {
+                    Image(systemName: SidebarPage.settings.icon)
+                        .foregroundStyle(iconTint)
+                }
                     .tag(SidebarPage.settings)
                     .accessibilityIdentifier("sidebar-settings")
             }
+        }
+        .overlay(alignment: .bottomLeading) {
+            GeometryReader { geometry in
+                if appearanceTheme == .christmas, geometry.size.height >= 760, geometry.size.width >= 160 {
+                    Image("ChristmasSidebarSprig")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 156, height: 52)
+                        .offset(x: -40)
+                        .padding(.bottom, 26)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                }
+            }
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .id(selectedPage)
         .background(.ultraThinMaterial)
@@ -182,7 +208,12 @@ public struct SidebarView: View {
                 )
             }
         } else {
-            Label(page.label, systemImage: page.icon)
+            Label {
+                Text(page.label)
+            } icon: {
+                Image(systemName: page.icon)
+                    .foregroundStyle(iconTint)
+            }
         }
     }
 
@@ -205,6 +236,7 @@ public struct SidebarView: View {
 }
 
 struct SidebarBadgeRowContent: View {
+    @Environment(\.wiFiLensAccentColor) private var iconTint
     static let minimumGap: CGFloat = 8
 
     let title: String
@@ -221,7 +253,12 @@ struct SidebarBadgeRowContent: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            Label(title, systemImage: icon)
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: icon)
+                    .foregroundStyle(iconTint)
+            }
                 .lineLimit(1)
                 .fixedSize(horizontal: presentation == .full, vertical: false)
                 .layoutPriority(1)
