@@ -1,4 +1,10 @@
 import Foundation
+
+@_spi(ProCapture)
+public enum NetworkDiagnosticsCaptureSample: Sendable {
+    case healthy
+    case dnsUnavailable
+}
 import Observation
 
 enum NetworkDiagnosticsPagePhase: Equatable, Sendable {
@@ -118,6 +124,7 @@ public final class NetworkDiagnosticsViewModel {
     @ObservationIgnored private let clock: any DiagnosticClock
     @ObservationIgnored private let usesProductionChecks: Bool
     @ObservationIgnored private var usesCaptureDemoResults = false
+    @ObservationIgnored private var captureSample = NetworkDiagnosticsCaptureSample.healthy
     @ObservationIgnored private let onDiagnosticsCompleted: @MainActor () -> Void
     @ObservationIgnored private let onDiagnosticsCompletedWithOwner: (@MainActor (UUID?) -> Void)?
     @ObservationIgnored private var guidanceOwnerWindowID: UUID?
@@ -204,8 +211,9 @@ public final class NetworkDiagnosticsViewModel {
     }
 
     @_spi(ProCapture)
-    public func stagePrepareCaptureRun() {
+    public func stagePrepareCaptureRun(sample: NetworkDiagnosticsCaptureSample = .healthy) {
         usesCaptureDemoResults = true
+        captureSample = sample
         activeTask?.cancel()
         activeTask = nil
         logStore.reset()
@@ -600,6 +608,57 @@ public final class NetworkDiagnosticsViewModel {
 
     private func checksForRun(context: DiagnosticNetworkContext?) -> [any DiagnosticCheck] {
         if usesCaptureDemoResults {
+            let dnsResult: NetworkDiagnosticResult
+            let internetResult: NetworkDiagnosticResult
+            switch captureSample {
+            case .healthy:
+                dnsResult = NetworkDiagnosticResult(
+                    id: .dns,
+                    status: .normal,
+                    summary: String(
+                        localized: "network_diagnostics.dns.available.summary",
+                        comment: "DNS result in the healthy capture sample"
+                    )
+                )
+                internetResult = NetworkDiagnosticResult(
+                    id: .internet,
+                    status: .normal,
+                    summary: String(
+                        localized: "network_diagnostics.internet.normal.summary",
+                        comment: "Internet result in the healthy capture sample"
+                    )
+                )
+            case .dnsUnavailable:
+                dnsResult = NetworkDiagnosticResult(
+                    id: .dns,
+                    status: .abnormal,
+                    summary: String(
+                        localized: "network_diagnostics.dns.unavailable.summary",
+                        comment: "DNS result in the DNS failure capture sample"
+                    ),
+                    detail: "All three test domains failed to resolve.",
+                    evidence: [
+                        .init(code: "dns.sample.apple", value: "failed"),
+                        .init(code: "dns.sample.microsoft", value: "failed"),
+                        .init(code: "dns.sample.msft-connect-test", value: "failed"),
+                        .init(code: "dns.success-count", value: "0/3"),
+                        .init(code: "dns.failure-count", value: "3/3"),
+                        .init(code: "dns.indeterminate-count", value: "0/3"),
+                    ]
+                )
+                internetResult = NetworkDiagnosticResult(
+                    id: .internet,
+                    status: .abnormal,
+                    summary: String(
+                        localized: "network_diagnostics.internet.connectivity_failure.summary",
+                        comment: "Internet result when the DNS capture sample cannot resolve endpoints"
+                    ),
+                    detail: "The HTTPS control check could not resolve its host name.",
+                    evidence: [
+                        .init(code: "https.connectivity-error", value: String(URLError.dnsLookupFailed.rawValue))
+                    ]
+                )
+            }
             return [
                 CaptureDemoDiagnosticCheck(
                     result: NetworkDiagnosticResult(
@@ -624,20 +683,8 @@ public final class NetworkDiagnosticsViewModel {
                         detail: "At least one checked port, 80 or 443, accepted a connection.\nInterface: en0 · Gateway: 192.0.2.1"
                     )
                 ),
-                CaptureDemoDiagnosticCheck(
-                    result: NetworkDiagnosticResult(
-                        id: .dns,
-                        status: .normal,
-                        summary: "DNS resolution is available"
-                    )
-                ),
-                CaptureDemoDiagnosticCheck(
-                    result: NetworkDiagnosticResult(
-                        id: .internet,
-                        status: .normal,
-                        summary: "HTTPS access verified"
-                    )
-                ),
+                CaptureDemoDiagnosticCheck(result: dnsResult),
+                CaptureDemoDiagnosticCheck(result: internetResult),
                 CaptureDemoDiagnosticCheck(
                     result: NetworkDiagnosticResult(
                         id: .proxy,

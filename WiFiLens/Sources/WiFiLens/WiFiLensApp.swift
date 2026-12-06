@@ -348,7 +348,9 @@ private struct AppRootView: View {
                         .onAppear {
                             guard ProDemoLaunch.isNetworkSelfCheckDemo else { return }
                             ProEditionTargetHooks.registerNetworkDiagnosticsViewModel(networkDiagnosticsViewModel)
-                            networkDiagnosticsViewModel.stagePrepareCaptureRun()
+                            networkDiagnosticsViewModel.stagePrepareCaptureRun(
+                                sample: ProDemoLaunch.isGuidesNetworkSelfCheckDemo ? .dnsUnavailable : .healthy
+                            )
                             ProDemoLaunch.reportStaticCapturePageReady(for: ProDemoLaunch.networkSelfCheckScenario)
                         }
                     #endif
