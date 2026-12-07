@@ -40,7 +40,7 @@ struct MACVendorResolverTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appending(path: "rust-core/tests/fixtures/mac-vendor-cases.tsv")
+            .appending(path: "rust/wifi-lens-core/tests/fixtures/mac-vendor-cases.tsv")
         let fixture = try String(contentsOf: fixtureURL, encoding: .utf8)
         var caseCount = 0
         for line in fixture.split(whereSeparator: \.isNewline) where !line.isEmpty && !line.hasPrefix("#") {

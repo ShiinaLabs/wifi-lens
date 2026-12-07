@@ -7,7 +7,7 @@ on:
     paths:
       - ".github/workflows/codeql.yml"
       - "ci_scripts/**"
-      - "rust-core/**"
+      - "rust/**"
       - "scripts/install-rust-toolchain.sh"
       - "WiFiLens/**"
       - "WiFiLensCore/**"
@@ -19,7 +19,7 @@ on:
     paths:
       - ".github/workflows/codeql.yml"
       - "ci_scripts/**"
-      - "rust-core/**"
+      - "rust/**"
       - "scripts/install-rust-toolchain.sh"
       - "WiFiLens/**"
       - "WiFiLensCore/**"
@@ -58,7 +58,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install pinned Rust toolchain
-        run: scripts/install-rust-toolchain.sh rust-core
+        run: scripts/install-rust-toolchain.sh rust
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4.39.5

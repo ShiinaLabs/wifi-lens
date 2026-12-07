@@ -2,7 +2,7 @@
 
 Multi-stage pipeline that infers the user's regulatory domain from multiple signals, then filters and classifies channel recommendations based on region rules and device hardware capabilities.
 
-Portable country mapping, static regulatory rules, region inference, device compatibility, classification, sorting, and recommendation reason identifiers run in `rust-core/src/regulatory.rs`. Swift adapters preserve the current model APIs and provide normalized locale, AP, hardware, and RF facts. Locale and hardware acquisition, observable pipeline state, localized explanations, and view availability remain in Swift.
+Portable country mapping, static regulatory rules, region inference, device compatibility, classification, sorting, and recommendation reason identifiers run in `rust/wifi-lens-core/src/regulatory.rs`. Swift adapters preserve the current model APIs and provide normalized locale, AP, hardware, and RF facts. Locale and hardware acquisition, observable pipeline state, localized explanations, and view availability remain in Swift.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ The production `WiFiObservationRuntime` sends the admitted scan and same-cycle c
 
 | File | Type | Purpose |
 |------|------|---------|
-| `rust-core/src/regulatory.rs` | Rust module | Owns country mapping, inference, static per-region rules, compatibility, classification, ordering, and stable reason codes over normalized facts |
+| `rust/wifi-lens-core/src/regulatory.rs` | Rust module | Owns country mapping, inference, static per-region rules, compatibility, classification, ordering, and stable reason codes over normalized facts |
 | `ChannelQualityCalculator.swift` | `enum` | Swift-facing adapter for Rust observed RF and counterfactual recommendation scoring |
 | `RegulatoryPipeline.swift` | `final class` | `@Observable` scan-facing state adapter for overrides, hardware facts, and inferred-region projection |
 | `RegulatoryDomainResolver.swift` | `enum` | Normalizes locale and override inputs for region inference |

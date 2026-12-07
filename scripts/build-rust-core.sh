@@ -34,13 +34,13 @@ else
     cargo_bin=$(command -v cargo || true)
 fi
 if [ -z "$cargo_bin" ] || [ ! -x "$cargo_bin" ]; then
-    echo "Rust is not installed. Install rustup; rust-core/rust-toolchain.toml pins the toolchain and targets." >&2
+    echo "Rust is not installed. Install rustup; rust/rust-toolchain.toml pins the toolchain and targets." >&2
     exit 1
 fi
 
-rust_core_dir="$SRCROOT/rust-core"
+rust_core_dir="$SRCROOT/rust"
 output_library="$DERIVED_FILE_DIR/libwifi_lens_core.a"
-export CARGO_TARGET_DIR="$DERIVED_FILE_DIR/rust-core-target"
+export CARGO_TARGET_DIR="$DERIVED_FILE_DIR/wifi-lens-core-target"
 export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$(/usr/bin/xcrun --sdk macosx --find clang)"
 export CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER="$CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER"
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"

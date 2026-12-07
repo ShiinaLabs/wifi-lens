@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-rust_core_dir=${1:-"$(cd "$(dirname "$0")/.." && pwd)/rust-core"}
+rust_core_dir=${1:-"$(cd "$(dirname "$0")/.." && pwd)/rust"}
 toolchain_file="$rust_core_dir/rust-toolchain.toml"
 
 if [ ! -f "$toolchain_file" ]; then
