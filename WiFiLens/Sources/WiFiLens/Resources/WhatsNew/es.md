@@ -2,24 +2,14 @@
 
 ## Diagnósticos de red más claros
 
-* Network Self-Check identifica ahora si un problema de conexión está en la red local, en el router o módem upstream o en el proveedor de Internet, y sugiere qué comprobar.
-* La comprobación de puertas de enlace enumera cada nivel con su dirección y respuesta, y destaca la primera puerta de enlace que no responde.
+Network Self-Check identifica ahora con más claridad dónde se encuentra un problema de conexión: en la red local, en el router o el módem de nivel superior o en el proveedor de Internet, y sugiere qué comprobar a continuación. Las comprobaciones de puertas de enlace muestran cada nivel con su dirección y su respuesta, y destacan la primera puerta de enlace que no responde.
 
-## Diagnóstico dirigido (Pro)
-
-WiFi Lens Pro añade el diagnóstico dirigido. Introduce un dominio simple o elige un servicio predefinido para ejecutar un conjunto de comprobaciones estándar. Después podrás ver el resultado de cada una y, cuando las evidencias lo permiten, la etapa probable del problema y el siguiente paso.
-
-## Otras mejoras
-
-Se ha mejorado el comportamiento del estado de la ventana y algunos detalles de la información de red, junto con varias correcciones.
+WiFi Lens Pro también añade Diagnóstico dirigido. Introduce un dominio simple o elige un servicio predefinido para ejecutar un conjunto estándar de comprobaciones; después podrás revisar el resultado de cada una y, cuando las evidencias lo permiten, la etapa probable del problema y qué hacer a continuación. También se han mejorado el comportamiento del estado de la ventana y algunos detalles de la presentación de la información de red, junto con varias correcciones.
 
 ## Novedades de WiFi Lens 2.1.0
 
 ### Una experiencia de análisis renovada
-
-* Análisis ahora ofrece Experiencia de red e Historial de problemas para ayudarte a entender la fiabilidad de la red y sus referencias históricas, y revisar los problemas registrados junto con sus evidencias.
-* Statistics e Insights se han retirado.
-* Timeline sigue disponible para consultar y exportar los eventos históricos existentes. Está obsoleto y ya no genera nuevos registros ni análisis de Timeline.
+Análisis ahora ofrece Experiencia de red e Historial de problemas para ayudarte a entender la fiabilidad de la red y sus referencias históricas, y revisar los problemas registrados junto con sus evidencias. El historial existente de Timeline sigue disponible para consultarlo y exportarlo.
 
 ### Observación en segundo plano opcional
 

@@ -57,7 +57,7 @@ public struct SecondaryToolbarCapsule: View {
     }
 }
 
-private struct NativeSecondaryToolbarCapsule: NSViewRepresentable {
+struct NativeSecondaryToolbarCapsule: NSViewRepresentable {
     private let descriptor: SecondaryToolbarDescriptor
     @Binding private var selection: SecondaryToolbarItemID
 

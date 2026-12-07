@@ -2,24 +2,14 @@
 
 ## Verständlichere Netzwerkdiagnose
 
-* Network Self-Check erkennt jetzt, ob ein Verbindungsproblem im lokalen Netzwerk, beim vorgeschalteten Router oder Modem oder beim Internetanbieter liegt, und nennt passende Prüfungen.
-* Bei der Gateway-Prüfung werden alle Gateway-Ebenen mit Adresse und Antwort aufgeführt. Das erste Gateway ohne Antwort wird hervorgehoben.
+Network Self-Check macht jetzt deutlicher, ob ein Verbindungsproblem im lokalen Netzwerk, beim vorgeschalteten Router oder Modem oder beim Internetanbieter liegt, und schlägt vor, was du als Nächstes prüfen kannst. Bei der Gateway-Prüfung werden alle Gateway-Ebenen mit ihrer Adresse und Antwort angezeigt, wobei das erste Gateway ohne Antwort hervorgehoben wird.
 
-## Gezielte Diagnose (Pro)
-
-WiFi Lens Pro bietet jetzt die gezielte Diagnose. Gib eine reine Domain ein oder wähle einen vordefinierten Dienst, um eine Reihe von Standardprüfungen auszuführen. Danach siehst du das Ergebnis jeder Prüfung und, sofern die Belege es zulassen, die wahrscheinliche Fehlerstufe und den nächsten Schritt.
-
-## Weitere Verbesserungen
-
-Verbessertes Verhalten des Fensterzustands und einige Details der Netzwerkinformationen sowie mehrere Fehlerbehebungen.
+WiFi Lens Pro führt außerdem die gezielte Diagnose ein. Gib eine reine Domain ein oder wähle einen vordefinierten Dienst, um eine Reihe von Standardprüfungen auszuführen. Danach kannst du das Ergebnis jeder Prüfung und, sofern die Belege es zulassen, die wahrscheinliche Stufe des Problems und den nächsten Schritt sehen. Außerdem wurden das Verhalten des Fensterzustands und einige Details bei der Anzeige der Netzwerkinformationen verfeinert, und mehrere Fehler wurden behoben.
 
 ## WiFi Lens 2.1.0 – Dieses Update
 
 ### Überarbeitete Analyse
-
-* Die Analyse bietet jetzt Netzwerkerlebnis und Problemverlauf. Damit kannst du die Zuverlässigkeit deines Netzwerks und historische Basiswerte nachvollziehen sowie aufgezeichnete Probleme mit den zugehörigen Belegen prüfen.
-* Statistics und Insights wurden eingestellt.
-* Timeline bleibt verfügbar, damit du vorhandene historische Ereignisse ansehen und exportieren kannst. Die Funktion ist veraltet und erstellt keine neuen Timeline-Einträge oder Analysen mehr.
+Die Analyse bietet jetzt Netzwerkerlebnis und Problemverlauf. Damit kannst du die Zuverlässigkeit deines Netzwerks und historische Basiswerte nachvollziehen sowie aufgezeichnete Probleme mit den zugehörigen Belegen prüfen. Vorhandene Timeline-Einträge kannst du weiterhin ansehen und exportieren.
 
 ### Optionale Hintergrundbeobachtung
 

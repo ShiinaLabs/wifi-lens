@@ -2,24 +2,15 @@
 
 ## Clearer Network Troubleshooting
 
-* Network Self-Check now identifies whether a connection problem lies in your local network, the upstream router or modem, or your Internet provider, and suggests what to check.
-* Gateway checks list each gateway level with its address and response, highlighting the first gateway that does not respond.
+Network Self-Check now makes it clearer where a connection problem sits, whether in your local network, the upstream router or modem, or your Internet provider, and suggests what to check next. Gateway checks show each gateway level with its address and response, highlighting the first gateway that does not respond.
 
-## Targeted Diagnostics (Pro)
-
-WiFi Lens Pro adds Targeted Diagnostics. Enter a bare domain or choose a preset service to run a standard set of checks, then review each result and, when the evidence supports it, the likely stage of the problem and what to do next.
-
-## Other Improvements
-
-Refined window state behavior and a few details of network information display, along with several fixes.
+WiFi Lens Pro also adds Targeted Diagnostics. Enter a bare domain or choose a preset service to run a standard set of checks, then review each result and, when the evidence supports it, the likely stage of the problem and what to do next. Window state behavior and a few details of network information display have also been refined, along with several fixes.
 
 ## WiFi Lens 2.1.0 Update
 
 ### A Refined Analysis Experience
 
-* Analysis now offers Network Experience and Problem History to help you understand network reliability and historical baselines, and review recorded issues with their supporting evidence.
-* Statistics and Insights have been retired.
-* Timeline remains available for viewing and exporting existing historical events. It is deprecated and no longer creates new Timeline records or analysis.
+Analysis now offers Network Experience and Problem History to help you understand network reliability and historical baselines, and review recorded issues with their supporting evidence. Existing Timeline history can still be viewed and exported.
 
 ### Optional Background Observation
 

@@ -23,18 +23,18 @@ struct SecondaryToolbarCapsuleTests {
     @Test func capsuleCoordinatorSelectionDidChangeUpdatesBinding() {
         let descriptor = SecondaryToolbarDescriptor.forPage(.channels)!
         var selection: SecondaryToolbarItemID = .channelsSimple
-        let coordinator = SecondaryToolbarCapsule.Coordinator(
+        let coordinator = NativeSecondaryToolbarCapsule.Coordinator(
             selection: Binding(
                 get: { selection },
                 set: { selection = $0 }
             ),
             itemIDs: descriptor.items.map(\.id)
         )
-        let control = SecondaryToolbarCapsule.makeControl(
+        let control = NativeSecondaryToolbarCapsule.makeControl(
             descriptor: descriptor,
             selection: .channelsSimple,
             target: coordinator,
-            action: #selector(SecondaryToolbarCapsule.Coordinator.selectionDidChange(_:))
+            action: #selector(NativeSecondaryToolbarCapsule.Coordinator.selectionDidChange(_:))
         )
 
         control.selectedSegment = 1
@@ -45,7 +45,7 @@ struct SecondaryToolbarCapsuleTests {
 
     @Test func capsuleControlExposesStableAccessibilityIdentifiers() {
         let descriptor = SecondaryToolbarDescriptor.forPage(.channels)!
-        let control = SecondaryToolbarCapsule.makeControl(
+        let control = NativeSecondaryToolbarCapsule.makeControl(
             descriptor: descriptor,
             selection: .channelsSimple,
             target: nil,
