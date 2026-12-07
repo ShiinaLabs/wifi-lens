@@ -1,18 +1,33 @@
-# Neu in WiFi Lens 2.1.0
+# Neu in WiFi Lens 2.1.1
 
-## Überarbeitete Analyse
+## Verständlichere Netzwerkdiagnose
+
+* Network Self-Check erkennt jetzt, ob ein Verbindungsproblem im lokalen Netzwerk, beim vorgeschalteten Router oder Modem oder beim Internetanbieter liegt, und nennt passende Prüfungen.
+* Bei der Gateway-Prüfung werden alle Gateway-Ebenen mit Adresse und Antwort aufgeführt. Das erste Gateway ohne Antwort wird hervorgehoben.
+
+## Gezielte Diagnose (Pro)
+
+WiFi Lens Pro bietet jetzt die gezielte Diagnose. Gib eine reine Domain ein oder wähle einen vordefinierten Dienst, um eine Reihe von Standardprüfungen auszuführen. Danach siehst du das Ergebnis jeder Prüfung und, sofern die Belege es zulassen, die wahrscheinliche Fehlerstufe und den nächsten Schritt.
+
+## Weitere Verbesserungen
+
+Verbessertes Verhalten des Fensterzustands und einige Details der Netzwerkinformationen sowie mehrere Fehlerbehebungen.
+
+## WiFi Lens 2.1.0 – Dieses Update
+
+### Überarbeitete Analyse
 
 * Die Analyse bietet jetzt Netzwerkerlebnis und Problemverlauf. Damit kannst du die Zuverlässigkeit deines Netzwerks und historische Basiswerte nachvollziehen sowie aufgezeichnete Probleme mit den zugehörigen Belegen prüfen.
 * Statistics und Insights wurden eingestellt.
 * Timeline bleibt verfügbar, damit du vorhandene historische Ereignisse ansehen und exportieren kannst. Die Funktion ist veraltet und erstellt keine neuen Timeline-Einträge oder Analysen mehr.
 
-## Optionale Hintergrundbeobachtung
+### Optionale Hintergrundbeobachtung
 
 * Wenn du sie aktivierst, beobachtet WiFi Lens Pro dein Netzwerk weiter, während die App geschlossen ist. Standardmäßig ist diese Funktion ausgeschaltet.
 * Während dein Mac im Ruhezustand ist, werden keine Daten erfasst. Nach dem Aufwachen wird die Erfassung automatisch fortgesetzt. Die Daten bleiben auf deinem Mac und werden nicht hochgeladen.
 * Schalte diese Einstellung aus, um die Hintergrundbeobachtung zu beenden.
 
-## Open-Source-Lizenzen
+### Open-Source-Lizenzen
 
 In der App kannst du Informationen zu den verwendeten Open-Source-Komponenten und ihren Lizenzen ansehen. Wir respektieren Open-Source-Lizenzen und schätzen die Arbeit der Open-Source-Community und ihrer Maintainer.
 

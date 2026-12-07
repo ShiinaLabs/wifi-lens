@@ -33,6 +33,7 @@ Standardized terms for `en`, `de`, `es`, `fr`, `ja`, `ru`, `zh-Hans` translation
 | low (overlap) | 低 | — | Overlap level |
 | moderate (overlap) | 中等 | — | Overlap level |
 | high (overlap) | 高 | — | Overlap level |
+| Targeted Diagnostics | 定向诊断 | ~~定向测试~~ | Feature name; always use the "诊断" sense, consistent with the App-side `nav.targeted_diagnostics` localization and all other languages |
 
 ## zh-Hant (繁體中文)
 
@@ -54,6 +55,7 @@ Standardized terms for `en`, `de`, `es`, `fr`, `ja`, `ru`, `zh-Hans` translation
 | security | 安全性 | ~~安全~~ | Security state and settings |
 | Wi-Fi | Wi-Fi | ~~WiFi~~, ~~Wifi~~ | Preserve Apple typography |
 | WiFi Lens | WiFi Lens | — | Product name; never translate or hyphenate |
+| Targeted Diagnostics | 定向診斷 | ~~定向測試~~ | Feature name; always use the "診斷" sense, consistent with the App-side localization and all other languages |
 
 ### zh-Hant general rules
 

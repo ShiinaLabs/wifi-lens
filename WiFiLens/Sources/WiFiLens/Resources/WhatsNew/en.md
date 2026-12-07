@@ -1,18 +1,33 @@
-# What's New in WiFi Lens 2.1.0
+# What's New in WiFi Lens 2.1.1
 
-## A Refined Analysis Experience
+## Clearer Network Troubleshooting
+
+* Network Self-Check now identifies whether a connection problem lies in your local network, the upstream router or modem, or your Internet provider, and suggests what to check.
+* Gateway checks list each gateway level with its address and response, highlighting the first gateway that does not respond.
+
+## Targeted Diagnostics (Pro)
+
+WiFi Lens Pro adds Targeted Diagnostics. Enter a bare domain or choose a preset service to run a standard set of checks, then review each result and, when the evidence supports it, the likely stage of the problem and what to do next.
+
+## Other Improvements
+
+Refined window state behavior and a few details of network information display, along with several fixes.
+
+## WiFi Lens 2.1.0 Update
+
+### A Refined Analysis Experience
 
 * Analysis now offers Network Experience and Problem History to help you understand network reliability and historical baselines, and review recorded issues with their supporting evidence.
 * Statistics and Insights have been retired.
 * Timeline remains available for viewing and exporting existing historical events. It is deprecated and no longer creates new Timeline records or analysis.
 
-## Optional Background Observation
+### Optional Background Observation
 
 * When enabled, WiFi Lens Pro continues observing your network while the app is closed. This feature is off by default.
 * Collection does not run while your Mac sleeps and continues automatically after wake. Data stays on your Mac and is never uploaded.
 * Turn off this setting to stop background observation.
 
-## Open-Source Licenses
+### Open-Source Licenses
 
 You can view information about the open-source components used by the app and their licenses. We respect open-source licenses and appreciate the work of the open-source community and its maintainers.
 
