@@ -207,11 +207,11 @@ input; Cargo owns fine-grained incremental compilation of each Rust module.
 `scripts/install-rust-toolchain.sh` reads the channel from
 `rust/rust-toolchain.toml`, installs that toolchain and both macOS targets,
 and adds Cargo's bin directory to `GITHUB_PATH` when used by GitHub Actions.
-The CI workflow, Swift CodeQL build, and OSS release workflow call this helper
-before invoking Xcode. The CI workflow's Ubuntu and Windows Rust matrix uses the same
-pinned-toolchain helper and runs `cargo test --locked` on each host. Its macOS job
-tests the runner's Apple Rust target and builds/tests the Xcode product; the local
-commands below cover both Apple targets.
+The CI workflows, Swift CodeQL build, and OSS release workflow call this helper
+before invoking Xcode. The portable core workflow's Ubuntu and Windows matrix uses
+the same pinned-toolchain helper and runs `cargo test --locked` on each host. The
+macOS workflow tests the runner's Apple core target and builds/tests the Xcode
+product; the local commands below cover both Apple targets.
 
 The public `ci_scripts/ci_post_clone.sh` calls the same helper for Xcode Cloud.
 The Xcode build phase continues to use `build-rust-core.sh` for architecture,

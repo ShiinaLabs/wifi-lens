@@ -1,14 +1,14 @@
-name: CI
+name: macOS
 
 on:
   push:
     branches:
       - master
     paths:
-      - ".github/workflows/swift-ci.yml"
+      - ".github/workflows/core-portable.yml"
+      - ".github/workflows/macos.yml"
       - ".github/workflows/release.yml"
       - "ci_scripts/**"
-      - "rust/**"
       - "WiFiLens/**"
       - "WiFiLensCore/**"
       - "WiFiLens.xcodeproj/**"
@@ -19,16 +19,15 @@ on:
       - ".swift-format"
       - "scripts/format_xcstrings.py"
       - "scripts/xcstrings_key_order.swift"
-      - "scripts/install-rust-toolchain.sh"
       - "scripts/tests/**"
       - "scripts/create-dmg.sh"
       - "assets/**"
   pull_request:
     paths:
-      - ".github/workflows/swift-ci.yml"
+      - ".github/workflows/core-portable.yml"
+      - ".github/workflows/macos.yml"
       - ".github/workflows/release.yml"
       - "ci_scripts/**"
-      - "rust/**"
       - "WiFiLens/**"
       - "WiFiLensCore/**"
       - "WiFiLens.xcodeproj/**"
@@ -39,7 +38,6 @@ on:
       - ".swift-format"
       - "scripts/format_xcstrings.py"
       - "scripts/xcstrings_key_order.swift"
-      - "scripts/install-rust-toolchain.sh"
       - "scripts/tests/**"
       - "scripts/create-dmg.sh"
       - "assets/**"
@@ -56,47 +54,19 @@ env:
   DEBUG_CONFIG: Debug
 
 jobs:
-  rust-portable:
-    name: Rust core (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025]
+  check:
+    name: Project checks
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install pinned Rust toolchain
-        shell: bash
+      - name: Install pinned toolchain
         run: scripts/install-rust-toolchain.sh rust
 
-      - name: Test portable Rust core
+      - name: Check core formatting
         working-directory: rust
-        run: cargo test --locked
-
-  build-and-test:
-    runs-on: macos-26
-    timeout-minutes: 20
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install pinned Rust toolchain
-        run: scripts/install-rust-toolchain.sh rust
-
-      - name: Test Rust core on runner architecture
-        shell: bash
-        run: |
-          case "$(uname -m)" in
-            arm64) target=aarch64-apple-darwin ;;
-            x86_64) target=x86_64-apple-darwin ;;
-            *) echo "Unsupported macOS runner architecture: $(uname -m)" >&2; exit 1 ;;
-          esac
-          cd rust
-          cargo fmt --check
-          cargo test --locked --target "$target"
+        run: cargo fmt --check
 
       - name: Check public project ownership
         run: python3 scripts/check-public-project-boundary.py
@@ -107,6 +77,16 @@ jobs:
       - name: Test formatter and staged-file safety
         run: python3 -m unittest discover -s scripts/tests -p 'test_format_xcstrings.py'
 
+  test:
+    name: App tests
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install pinned toolchain
+        run: scripts/install-rust-toolchain.sh rust
+
       - name: Build
         run: |
           xcodebuild -project WiFiLens.xcodeproj \
@@ -116,7 +96,18 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             build
 
-      - name: Test
+      - name: Test core on runner architecture
+        shell: bash
+        run: |
+          case "$(uname -m)" in
+            arm64) target=aarch64-apple-darwin ;;
+            x86_64) target=x86_64-apple-darwin ;;
+            *) echo "Unsupported macOS runner architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          cd rust
+          cargo test --locked --target "$target"
+
+      - name: Test app
         run: |
           xcodebuild -project WiFiLens.xcodeproj \
             -scheme "WiFi Lens" \

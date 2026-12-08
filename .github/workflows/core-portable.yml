@@ -1,0 +1,43 @@
+name: Core portable
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/core-portable.yml"
+      - "rust/**"
+      - "scripts/install-rust-toolchain.sh"
+  pull_request:
+    paths:
+      - ".github/workflows/core-portable.yml"
+      - "rust/**"
+      - "scripts/install-rust-toolchain.sh"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  core-test:
+    name: Core (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install pinned toolchain
+        shell: bash
+        run: scripts/install-rust-toolchain.sh rust
+
+      - name: Test portable core
+        working-directory: rust
+        run: cargo test --locked
