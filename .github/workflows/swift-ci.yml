@@ -8,7 +8,7 @@ on:
       - ".github/workflows/swift-ci.yml"
       - ".github/workflows/release.yml"
       - "ci_scripts/**"
-      - "rust-core/**"
+      - "rust/**"
       - "WiFiLens/**"
       - "WiFiLensCore/**"
       - "WiFiLens.xcodeproj/**"
@@ -28,7 +28,7 @@ on:
       - ".github/workflows/swift-ci.yml"
       - ".github/workflows/release.yml"
       - "ci_scripts/**"
-      - "rust-core/**"
+      - "rust/**"
       - "WiFiLens/**"
       - "WiFiLensCore/**"
       - "WiFiLens.xcodeproj/**"
@@ -69,10 +69,10 @@ jobs:
 
       - name: Install pinned Rust toolchain
         shell: bash
-        run: scripts/install-rust-toolchain.sh rust-core
+        run: scripts/install-rust-toolchain.sh rust
 
       - name: Test portable Rust core
-        working-directory: rust-core
+        working-directory: rust
         run: cargo test --locked
 
   build-and-test:
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install pinned Rust toolchain
-        run: scripts/install-rust-toolchain.sh rust-core
+        run: scripts/install-rust-toolchain.sh rust
 
       - name: Test Rust core on runner architecture
         shell: bash
@@ -94,7 +94,7 @@ jobs:
             x86_64) target=x86_64-apple-darwin ;;
             *) echo "Unsupported macOS runner architecture: $(uname -m)" >&2; exit 1 ;;
           esac
-          cd rust-core
+          cd rust
           cargo fmt --check
           cargo test --locked --target "$target"
 

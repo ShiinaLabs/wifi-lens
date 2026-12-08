@@ -63,7 +63,7 @@ jobs:
           echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
 
       - name: Install pinned Rust toolchain
-        run: scripts/install-rust-toolchain.sh rust-core
+        run: scripts/install-rust-toolchain.sh rust
 
       - name: Verify Release Version
         run: |

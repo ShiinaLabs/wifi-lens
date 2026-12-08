@@ -1787,32 +1787,18 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(SRCROOT)/rust-core/Cargo.toml",
-				"$(SRCROOT)/rust-core/Cargo.lock",
-				"$(SRCROOT)/rust-core/rust-toolchain.toml",
-				"$(SRCROOT)/rust-core/src/lib.rs",
-				"$(SRCROOT)/rust-core/src/channel_quality.rs",
-				"$(SRCROOT)/rust-core/src/channel_occupancy.rs",
-				"$(SRCROOT)/rust-core/src/information_elements.rs",
-				"$(SRCROOT)/rust-core/src/link_evidence.rs",
-				"$(SRCROOT)/rust-core/src/mac_vendor.rs",
-				"$(SRCROOT)/rust-core/src/network_diagnostic_stages.rs",
-				"$(SRCROOT)/rust-core/src/observation_analysis.rs",
-				"$(SRCROOT)/rust-core/src/regulatory.rs",
-				"$(SRCROOT)/rust-core/include/wifi_lens_core.h",
-				"$(SRCROOT)/rust-core/include/module.modulemap",
-				"$(SRCROOT)/rust-core/build-rust-core.sh",
+				"$(SRCROOT)/rust",
 			);
 			name = "Build Rust Core";
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(DERIVED_FILE_DIR)/rust-core-target",
+				"$(DERIVED_FILE_DIR)/wifi-lens-core-target",
 				"$(DERIVED_FILE_DIR)/libwifi_lens_core.a",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "exec /bin/sh \"$SRCROOT/rust-core/build-rust-core.sh\"";
+			shellScript = "exec /bin/sh \"$SRCROOT/scripts/build-rust-core.sh\"";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -2427,7 +2413,7 @@
 				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_INCLUDE_PATHS = "$(inherited) \"$(SRCROOT)/rust-core/include\"";
+				SWIFT_INCLUDE_PATHS = "$(inherited) \"$(SRCROOT)/rust/core/include\"";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
@@ -2502,7 +2488,7 @@
 				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
-				SWIFT_INCLUDE_PATHS = "$(inherited) \"$(SRCROOT)/rust-core/include\"";
+				SWIFT_INCLUDE_PATHS = "$(inherited) \"$(SRCROOT)/rust/core/include\"";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
