@@ -62,6 +62,165 @@ public struct EditionCompositionContext {
     }
 }
 
+/// An edition may replace the system-permission entry points while keeping
+/// the scanner's actual authorization checks and permission managers.
+@MainActor
+public struct WiFiLensPermissionGuide {
+    public let shouldPresentOnStartup: @MainActor (LocationPermissionManager, BluetoothPermissionManager?) async -> Bool
+    public let sheet: @MainActor (LocationPermissionManager, BluetoothPermissionManager?) -> AnyView
+    public let settingsSection:
+        (@MainActor (LocationPermissionManager, BluetoothPermissionManager?, @escaping @MainActor () -> Void) -> AnyView)?
+
+    public init(
+        shouldPresentOnStartup: @escaping @MainActor (LocationPermissionManager, BluetoothPermissionManager?) async -> Bool,
+        sheet: @escaping @MainActor (LocationPermissionManager, BluetoothPermissionManager?) -> AnyView,
+        settingsSection: (@MainActor (
+            LocationPermissionManager, BluetoothPermissionManager?, @escaping @MainActor () -> Void
+        ) -> AnyView)? = nil
+    ) {
+        self.shouldPresentOnStartup = shouldPresentOnStartup
+        self.sheet = sheet
+        self.settingsSection = settingsSection
+    }
+}
+
+/// Shared macOS permission guide layout. Editions supply their rows and actions.
+public struct WiFiLensPermissionGuidePanel<Rows: View, Footer: View>: View {
+    private let title: String
+    private let description: String
+    private let note: String?
+    private let rows: Rows
+    private let footer: Footer
+
+    public init(
+        title: String, description: String, note: String? = nil,
+        @ViewBuilder rows: () -> Rows, @ViewBuilder footer: () -> Footer
+    ) {
+        self.title = title
+        self.description = description
+        self.note = note
+        self.rows = rows()
+        self.footer = footer()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text(description).foregroundStyle(.secondary)
+            }
+            .padding(20)
+            Divider()
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 14) { rows }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 14)
+            }
+            Divider()
+            if let note {
+                Label(note, systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("permission-guide-error")
+            }
+            HStack { footer }.padding(14)
+        }
+        .frame(width: 704, height: 550)
+        .accessibilityIdentifier("permission-guide")
+    }
+}
+
+public struct WiFiLensPermissionGuideSection<Rows: View>: View {
+    private let title: String
+    private let rows: Rows
+
+    public init(_ title: String, @ViewBuilder rows: () -> Rows) {
+        self.title = title
+        self.rows = rows()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 4)
+            rows
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+public struct WiFiLensPermissionGuideRow<Status: View, Action: View>: View {
+    private let title: String
+    private let description: String
+    private let icon: String
+    private let status: Status
+    private let action: Action
+
+    public init(
+        title: String, description: String, icon: String,
+        @ViewBuilder status: () -> Status, @ViewBuilder action: () -> Action
+    ) {
+        self.title = title
+        self.description = description
+        self.icon = icon
+        self.status = status()
+        self.action = action()
+    }
+
+    public var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(description)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 6)
+            HStack(spacing: 8) {
+                status
+                Color.clear.frame(width: 92, height: 24).overlay { action }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.vertical, 7)
+    }
+}
+
+public enum WiFiLensPermissionGuideStatus {
+    case authorized, pending, denied, restricted, unverified
+
+    private var appearance: (symbol: String, tint: Color) {
+        switch self {
+        case .authorized: ("checkmark.circle.fill", .green)
+        case .pending: ("circle.dashed", .orange)
+        case .denied: ("xmark.circle", .red)
+        case .restricted: ("lock.circle", .secondary)
+        case .unverified: ("questionmark.circle", .secondary)
+        }
+    }
+
+    public func icon(label: String) -> some View {
+        Image(systemName: appearance.symbol)
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(appearance.tint)
+            .frame(width: 22, height: 24)
+            .help(Text(label))
+            .accessibilityLabel(Text(label))
+    }
+}
+
 /// Product assembly supplied by an app shell. AppKit scenes and capture
 /// instrumentation remain owned by the outer shell; this value describes the
 /// product behavior and feature contributions the shared app host needs.
@@ -84,6 +243,7 @@ public struct WiFiLensEditionShellHooks {
     public let mainWindowWillClose: @MainActor (UUID) -> Void
     public let detailContribution: @MainActor (EditionCompositionContext) -> AnyView
     public let settingsContribution: @MainActor () -> AnyView
+    public let permissionGuide: WiFiLensPermissionGuide?
 
     public init(
         markdownExportCommandContribution: MarkdownExportCommandContribution,
@@ -101,7 +261,8 @@ public struct WiFiLensEditionShellHooks {
         mainWindowWillClose: @escaping @MainActor (UUID) -> Void,
         detailContribution: @escaping @MainActor (EditionCompositionContext) -> AnyView,
         settingsContribution: @escaping @MainActor () -> AnyView,
-        prepareForStartup: @escaping @MainActor () async throws -> Void = {}
+        prepareForStartup: @escaping @MainActor () async throws -> Void = {},
+        permissionGuide: WiFiLensPermissionGuide? = nil
     ) {
         self.markdownExportCommandContribution = markdownExportCommandContribution
         self.makeMainWindowState = makeMainWindowState
@@ -119,6 +280,7 @@ public struct WiFiLensEditionShellHooks {
         self.mainWindowWillClose = mainWindowWillClose
         self.detailContribution = detailContribution
         self.settingsContribution = settingsContribution
+        self.permissionGuide = permissionGuide
     }
 }
 

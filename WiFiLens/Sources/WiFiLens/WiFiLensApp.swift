@@ -19,6 +19,19 @@ extension Notification.Name {
 }
 #endif
 
+#if DEBUG && PRO
+private struct DebugPermissionGuideRequestKey: EnvironmentKey {
+    static let defaultValue: Binding<Bool>? = nil
+}
+
+private extension EnvironmentValues {
+    var debugPermissionGuideRequest: Binding<Bool>? {
+        get { self[DebugPermissionGuideRequestKey.self] }
+        set { self[DebugPermissionGuideRequestKey.self] = newValue }
+    }
+}
+#endif
+
 /// The main window hosting the current settings page. The shared app shell supplies it so an
 /// edition-specific settings contribution can present guidance relative to that window.
 struct GuidanceHostWindowKey: EnvironmentKey {
@@ -81,6 +94,9 @@ private struct AppRootView: View {
     @Bindable var sceneState: MainWindowSceneState
     let hostWindow: NSWindow?
 
+    #if DEBUG && PRO
+    @Environment(\.debugPermissionGuideRequest) private var debugPermissionGuideRequest
+    #endif
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -105,6 +121,42 @@ private struct AppRootView: View {
     @State private var badgeBarPresentation: BadgeBarPresentation?
     @State private var christmasThemePreferences = ChristmasThemePreferences()
     @State private var showsChristmasThemeInvitation = false
+    @State private var showsPermissionGuide = false
+    @State private var completedPermissionStartup = false
+    @State private var consideredStartupPermissionGuide = false
+
+    private var permissionGuide: WiFiLensPermissionGuide? {
+        EditionAssemblyProvider.configuration.shellHooks.permissionGuide
+    }
+
+    private func presentPermissionGuideOnStartupIfNeeded() async {
+        guard completedPermissionStartup, !consideredStartupPermissionGuide,
+            onboardingCoordinator.welcomeHostID == nil,
+            let permissionGuide
+        else { return }
+        consideredStartupPermissionGuide = true
+        let shouldPresent = await permissionGuide.shouldPresentOnStartup(
+            viewModel.locationManager, bleViewModel?.bluetoothPermission
+        )
+        guard !Task.isCancelled else {
+            consideredStartupPermissionGuide = false
+            return
+        }
+        if shouldPresent, onboardingCoordinator.welcomeHostID == nil {
+            showsPermissionGuide = true
+        }
+    }
+
+    #if DEBUG && PRO
+    private func presentRequestedDebugPermissionGuide() {
+        guard permissionGuide != nil, hostWindow?.isKeyWindow == true,
+            onboardingCoordinator.welcomeHostID == nil,
+            let debugPermissionGuideRequest, debugPermissionGuideRequest.wrappedValue
+        else { return }
+        debugPermissionGuideRequest.wrappedValue = false
+        showsPermissionGuide = true
+    }
+    #endif
 
     private var selectedPage: SidebarPage { sceneState.selectedPage }
 
@@ -266,7 +318,14 @@ private struct AppRootView: View {
         if showsLocationPermissionRequiredView {
             LocationPermissionRequiredView(
                 accessState: viewModel.accessState,
-                openLocationPreferences: viewModel.locationManager.openLocationPreferences
+                permissionActionTitle: permissionGuide == nil ? nil : String(localized: "common.action.authorize"),
+                openLocationPreferences: {
+                    if permissionGuide == nil {
+                        viewModel.locationManager.openLocationPreferences()
+                    } else {
+                        showsPermissionGuide = true
+                    }
+                }
             )
         } else if !UITestMode.isActive && !EditionAppShell.isControlledDemoSession
             && selectedPage.requiresWiFi && !viewModel.isWiFiAvailable
@@ -286,7 +345,8 @@ private struct AppRootView: View {
                             ? EditionAssemblyProvider.configuration.guidanceCoordinator : nil,
                         isInvitationHostActive: selectedPage == .overview,
                         hostWindow: hostWindow,
-                        invitationOwnerWindowID: sceneState.id
+                        invitationOwnerWindowID: sceneState.id,
+                        onRequestAuthorization: permissionGuide == nil ? nil : { showsPermissionGuide = true }
                     )
                     .opacity(selectedPage == .overview ? 1 : 0)
                     .allowsHitTesting(selectedPage == .overview)
@@ -410,7 +470,8 @@ private struct AppRootView: View {
                         },
                         onScanIntervalChange: { viewModel.scanIntervalSeconds = $0 },
                         onRegulatoryRegionChange: viewModel.handleRegulatoryRegionOverrideChange,
-                        isActive: selectedPage == .settings
+                        isActive: selectedPage == .settings,
+                        openPermissionGuide: { showsPermissionGuide = true }
                     )
                     .opacity(selectedPage == .settings ? 1 : 0)
                     .allowsHitTesting(selectedPage == .settings)
@@ -489,7 +550,10 @@ private struct AppRootView: View {
                 String(
                     localized: "permission.location.services_required_title",
                     comment: "Alert title: Location Services permission needed"),
-                isPresented: $viewModel.locationManager.showDeniedAlert
+                isPresented: Binding(
+                    get: { permissionGuide == nil && viewModel.locationManager.showDeniedAlert },
+                    set: { viewModel.locationManager.showDeniedAlert = $0 }
+                )
             ) {
                 Button(
                     String(
@@ -534,8 +598,12 @@ private struct AppRootView: View {
                         EditionAssemblyProvider.configuration.guidanceCoordinator.recordAppActive()
                     }
                     presentBadgeBarIfDue()
-                    await viewModel.start()
+                    await viewModel.start(requestLocationPermission: permissionGuide == nil)
                     roamingViewModel.handleWiFiPowerStateChange(viewModel.wifiPowerState)
+                    if !UITestMode.isActive && !EditionAppShell.isControlledDemoSession {
+                        completedPermissionStartup = true
+                        await presentPermissionGuideOnStartupIfNeeded()
+                    }
                 }
                 EditionAssemblyProvider.configuration.shellHooks.mainWindowDidFinishStartup(sceneState.id)
             }
@@ -582,7 +650,13 @@ private struct AppRootView: View {
                         onboardingCoordinator.releaseWelcome(hostID: sceneState.id)
                     }
                 }
-            )
+            ),
+            onDismiss: {
+                Task { await presentPermissionGuideOnStartupIfNeeded() }
+                #if DEBUG && PRO
+                presentRequestedDebugPermissionGuide()
+                #endif
+            }
         ) {
             WelcomeView(
                 configuration: EditionAssemblyProvider.configuration.onboardingConfiguration,
@@ -600,6 +674,20 @@ private struct AppRootView: View {
                 }
             )
         }
+        .sheet(isPresented: $showsPermissionGuide) {
+            if let permissionGuide {
+                permissionGuide.sheet(viewModel.locationManager, bleViewModel?.bluetoothPermission)
+            }
+        }
+        #if DEBUG && PRO
+            .onChange(of: debugPermissionGuideRequest?.wrappedValue == true, initial: true) { _, _ in
+                presentRequestedDebugPermissionGuide()
+            }
+            .onChange(of: hostWindow) { _, _ in presentRequestedDebugPermissionGuide() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                presentRequestedDebugPermissionGuide()
+            }
+        #endif
         #if DEBUG
             .onChange(of: onboardingCoordinator.debugShowRequested) { _, requested in
                 guard requested,
@@ -1885,6 +1973,9 @@ struct WiFiLensApp: App {
     @State private var mainWindowLifecycle: MainWindowLifecycleCoordinator
     @State private var routeResources = MainWindowRouteResourceCoordinator()
     @State private var pendingResolvedMainWindowFocus = false
+    #if DEBUG && PRO
+    @State private var debugPermissionGuideRequested = false
+    #endif
     @AppStorage("mcpEnabled") private var mcpEnabled: Bool = false
     @AppStorage("mcpPort") private var mcpPort: Int = AppEnvironment.current.defaultMCPPort
     @State private var mcpLifecycleTask: Task<Void, Never>? = nil
@@ -2105,6 +2196,10 @@ struct WiFiLensApp: App {
                                     name: .debugShowChristmasThemeInvitation,
                                     object: mainWindow
                                 )
+                            },
+                            showPermissionGuide: {
+                                openMainWindow()
+                                debugPermissionGuideRequested = true
                             }
                         )
                     #else
@@ -2156,6 +2251,9 @@ struct WiFiLensApp: App {
                 sceneState: sceneState,
                 hostWindow: hostWindow
             )
+            #if DEBUG && PRO
+                .environment(\.debugPermissionGuideRequest, $debugPermissionGuideRequested)
+            #endif
         }
         .environment(\.wiFiLensAppearanceTheme, WiFiLensAppearanceTheme(rawValue: appearance) ?? .system)
         .environment(

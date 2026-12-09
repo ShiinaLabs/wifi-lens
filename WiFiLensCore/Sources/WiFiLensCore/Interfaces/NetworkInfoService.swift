@@ -1,3 +1,4 @@
+import Network
 import CoreWLAN
 import Foundation
 import SystemConfiguration
@@ -620,4 +621,55 @@ public enum NetworkInfoService {
         return detailsBSSID == evidenceBSSID ? .verified : .inconsistent
     }
 
+}
+
+/// Evidence from one explicit local-network check in the calling process.
+public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
+    case reachable, blocked, unverified
+
+    public static let responseTimeoutSeconds: TimeInterval = 15
+
+    public static func check() async -> Self {
+        guard let network = SCDynamicStoreCopyValue(nil, "State:/Network/Global/IPv4" as CFString)
+                as? [String: Any],
+            let router = network["Router"] as? String,
+            let address = IPv4Address(router)
+        else { return .unverified }
+
+        // Connect a UDP endpoint without sending data (Apple TN3179). A
+        // generic route failure or a timeout is not evidence of denial.
+        let connection = NWConnection(host: .ipv4(address), port: 9, using: .udp)
+        let queue = DispatchQueue(label: "WiFiLens.localNetworkPermission")
+        return await withCheckedContinuation { continuation in
+            let finish: @Sendable (Self) -> Void = { result in
+                guard connection.stateUpdateHandler != nil else { return }
+                connection.stateUpdateHandler = nil
+                connection.cancel()
+                continuation.resume(returning: result)
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    let localPath = connection.currentPath.map {
+                        $0.usesInterfaceType(.wifi) || $0.usesInterfaceType(.wiredEthernet)
+                    } ?? false
+                    finish(localPath ? .reachable : .unverified)
+                case .waiting:
+                    // This is also reported while the permission prompt is
+                    // unanswered. Keep the same connection alive for .ready.
+                    break
+                case .failed:
+                    finish(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .blocked : .unverified)
+                case .cancelled:
+                    finish(.unverified)
+                default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + responseTimeoutSeconds) {
+                finish(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .blocked : .unverified)
+            }
+        }
+    }
 }

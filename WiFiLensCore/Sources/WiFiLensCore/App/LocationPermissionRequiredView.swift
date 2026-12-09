@@ -2,10 +2,16 @@ import SwiftUI
 
 public struct LocationPermissionRequiredView: View {
     let accessState: ScanAccessState
+    let permissionActionTitle: String?
     let openLocationPreferences: () -> Void
 
-    public init(accessState: ScanAccessState, openLocationPreferences: @escaping () -> Void) {
+    public init(
+        accessState: ScanAccessState,
+        permissionActionTitle: String? = nil,
+        openLocationPreferences: @escaping () -> Void
+    ) {
         self.accessState = accessState
+        self.permissionActionTitle = permissionActionTitle
         self.openLocationPreferences = openLocationPreferences
     }
 
@@ -26,7 +32,7 @@ public struct LocationPermissionRequiredView: View {
                 )
                 .foregroundColor(.orange)
                 Button(
-                    String(
+                    permissionActionTitle ?? String(
                         localized: "common.action.open_system_settings", comment: "Button to open macOS System Settings"
                     )
                 ) {
@@ -41,7 +47,7 @@ public struct LocationPermissionRequiredView: View {
                 )
                 .foregroundColor(.secondary)
                 Button(
-                    String(
+                    permissionActionTitle ?? String(
                         localized: "common.action.open_location_preferences",
                         comment: "Button to open Location Services preferences")
                 ) {
@@ -56,7 +62,7 @@ public struct LocationPermissionRequiredView: View {
                 )
                 .foregroundColor(.secondary)
                 Button(
-                    String(
+                    permissionActionTitle ?? String(
                         localized: "common.action.open_location_preferences",
                         comment: "Button to open Location Services preferences")
                 ) {

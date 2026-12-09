@@ -1,4 +1,7 @@
 import AppKit
+import CoreBluetooth
+import CoreLocation
+import OSLog
 import SwiftUI
 #if DEBUG
     @_spi(GatewayTraceDebug) import WiFiLensCore
@@ -36,11 +39,24 @@ enum OSSEditionAssembly {
             mainWindowDidBecomeActive: mainWindowDidBecomeActive,
             mainWindowWillClose: mainWindowWillClose,
             detailContribution: { AnyView(detailContribution(context: $0)) },
-            settingsContribution: { AnyView(settingsContribution()) }
+            settingsContribution: { AnyView(settingsContribution()) },
+            permissionGuide: WiFiLensPermissionGuide(
+                shouldPresentOnStartup: { location, _ in
+                    location.refreshStatus()
+                    guard !didShowStartupPermissionGuide, !location.isAuthorizedForSSID else { return false }
+                    didShowStartupPermissionGuide = true
+                    return true
+                },
+                sheet: { location, bluetooth in
+                    AnyView(OSSPermissionGuide(location: location, bluetooth: bluetooth))
+                }
+            )
         ),
         menuBarWindowManagementEnabled: false,
         sidebarBadgeOverrides: [.targetedDiagnostics: .pro]
     )
+
+    @MainActor private static var didShowStartupPermissionGuide = false
 
     @ViewBuilder
     @MainActor
@@ -459,4 +475,176 @@ enum EditionAppShell {
     static func menuBarScene(openMainWindow: @escaping (SidebarPage?) -> Void, terminate: @escaping () -> Void)
         -> some Scene
     {}
+}
+
+@MainActor
+private struct OSSPermissionGuide: View {
+    let location: LocationPermissionManager
+    let bluetooth: BluetoothPermissionManager?
+    @State private var fallbackBluetooth = BluetoothPermissionManager()
+    @State private var networkAccess: LocalNetworkPermissionEvidence = .unverified
+    @State private var checking = false
+    @State private var recheckNetworkAfterSettings = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var bluetoothPermission: BluetoothPermissionManager { bluetooth ?? fallbackBluetooth }
+
+    private var locationStatus: WiFiLensPermissionGuideStatus {
+        if location.isAuthorizedForSSID { return .authorized }
+        switch location.authorizationStatus {
+        case .denied: return .denied
+        case .restricted: return .restricted
+        default: return .pending
+        }
+    }
+
+    private var localNetworkStatus: WiFiLensPermissionGuideStatus {
+        switch networkAccess {
+        case .reachable: .authorized
+        case .blocked: .denied
+        case .unverified: .unverified
+        }
+    }
+
+    private var bluetoothStatus: WiFiLensPermissionGuideStatus {
+        switch bluetoothPermission.authorizationStatus {
+        case .allowedAlways: .authorized
+        case .denied: .denied
+        case .restricted: .restricted
+        default: .pending
+        }
+    }
+
+    var body: some View {
+        WiFiLensPermissionGuidePanel(
+            title: copy("permission_guide.title"),
+            description: copy("permission_guide.description")
+        ) {
+            WiFiLensPermissionGuideSection(copy("permission_guide.required_section")) {
+                permissionRow("permission_guide.host.location", required: true,
+                    detail: "permission_guide.location.description", icon: "location.fill", status: locationStatus) {
+                    if locationStatus == .denied {
+                        settingsButton { location.openLocationPreferences() }
+                    } else {
+                        authorizeButton(enabled: locationStatus == .pending) { location.requestPermissionIfNeeded() }
+                    }
+                }
+                Divider()
+                permissionRow("permission_guide.host.local_network_required", required: true,
+                    detail: "permission_guide.host.local_network.detail", icon: "network", status: localNetworkStatus) {
+                    if localNetworkStatus == .denied {
+                        settingsButton {
+                            recheckNetworkAfterSettings = true
+                            openPrivacyPane("Privacy_LocalNetwork")
+                        }
+                    } else if localNetworkStatus == .authorized {
+                        authorizeButton(enabled: false) {}
+                    }
+                }
+            }
+            Divider()
+            WiFiLensPermissionGuideSection(copy("permission_guide.optional_section")) {
+                permissionRow("permission_guide.host.bluetooth", required: false,
+                    detail: "permission_guide.host.bluetooth.detail",
+                    icon: "antenna.radiowaves.left.and.right", status: bluetoothStatus) {
+                    if bluetoothStatus == .denied {
+                        settingsButton { openPrivacyPane("Privacy_Bluetooth") }
+                    } else {
+                        authorizeButton(enabled: bluetoothStatus == .pending) {
+                            bluetoothPermission.requestPermissionIfNeeded()
+                        }
+                    }
+                }
+            }
+        } footer: {
+            Button(copy(checking ? "permission_guide.checking" : "permission_guide.check")) {
+                Task { await checkPermissions() }
+            }
+            .disabled(checking)
+            .accessibilityIdentifier("check-permissions")
+            Spacer()
+            let requiredPermissionsVerified = location.isAuthorizedForSSID && networkAccess == .reachable
+            Button(copy(requiredPermissionsVerified ? "permission_guide.done" : "permission_guide.later")) {
+                dismiss()
+            }
+            .keyboardShortcut(.cancelAction)
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            location.refreshStatus()
+            bluetoothPermission.refreshStatus()
+            if recheckNetworkAfterSettings {
+                recheckNetworkAfterSettings = false
+                await checkPermissions()
+            }
+        }
+        #if DEBUG
+            .onAppear {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "WiFiLens", category: "permissions")
+                    .info("OSS shared permission guide presented")
+            }
+        #endif
+    }
+
+    private func copy(_ key: String.LocalizationValue) -> String { String(localized: key) }
+
+    private func permissionRow<Action: View>(
+        _ name: String.LocalizationValue, required: Bool, detail: String.LocalizationValue,
+        icon: String, status: WiFiLensPermissionGuideStatus, @ViewBuilder action: () -> Action
+    ) -> some View {
+        let suffix = copy(required ? "permission_guide.required_suffix" : "permission_guide.optional_suffix")
+        return WiFiLensPermissionGuideRow(
+            title: String(format: copy("permission_guide.title_format"), locale: Locale.current, copy(name), suffix),
+            description: copy(detail), icon: icon
+        ) {
+            status.icon(label: statusLabel(status))
+        } action: {
+            action()
+        }
+    }
+
+    private func statusLabel(_ status: WiFiLensPermissionGuideStatus) -> String {
+        switch status {
+        case .authorized: copy("permission_guide.state.allowed")
+        case .pending: copy("permission_guide.state.pending")
+        case .denied: copy("permission_guide.state.denied")
+        case .restricted: copy("permission_guide.state.restricted")
+        case .unverified: copy("permission_guide.state.unverified")
+        }
+    }
+
+    private func settingsButton(action: @escaping @MainActor () -> Void) -> some View {
+        Button(action: action) {
+            Text(copy("permission_guide.settings_button"))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 64)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func authorizeButton(enabled: Bool, action: @escaping @MainActor () -> Void) -> some View {
+        Button(action: action) {
+            Text(copy("permission_guide.authorize"))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 64)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(enabled ? Color.accentColor : Color.gray)
+        .disabled(!enabled)
+    }
+
+    private func openPrivacyPane(_ pane: String) {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func checkPermissions() async {
+        guard !checking else { return }
+        checking = true
+        defer { checking = false }
+        location.refreshStatus()
+        bluetoothPermission.refreshStatus()
+        networkAccess = await LocalNetworkPermissionEvidence.check()
+    }
 }

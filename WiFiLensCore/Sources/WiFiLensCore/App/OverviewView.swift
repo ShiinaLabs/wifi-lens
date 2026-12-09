@@ -27,6 +27,7 @@ public struct OverviewView: View {
     private let isInvitationHostActive: Bool
     private let hostWindow: NSWindow?
     private let invitationOwnerWindowID: UUID?
+    private let onRequestAuthorization: (() -> Void)?
 
     public init(
         viewModel: ScannerViewModel,
@@ -34,7 +35,8 @@ public struct OverviewView: View {
         guidance: GuidanceCoordinator? = nil,
         isInvitationHostActive: Bool = true,
         hostWindow: NSWindow? = nil,
-        invitationOwnerWindowID: UUID? = nil
+        invitationOwnerWindowID: UUID? = nil,
+        onRequestAuthorization: (() -> Void)? = nil
     ) {
         self.viewModel = viewModel
         _store = ObservedObject(wrappedValue: store)
@@ -42,6 +44,7 @@ public struct OverviewView: View {
         self.isInvitationHostActive = isInvitationHostActive
         self.hostWindow = hostWindow
         self.invitationOwnerWindowID = invitationOwnerWindowID
+        self.onRequestAuthorization = onRequestAuthorization
     }
 
     private var verifiedWiFiStatus: WiFiCurrentStatus? {
@@ -550,35 +553,13 @@ public struct OverviewView: View {
     // MARK: - Authorization Card
 
     private var authorizationCard: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "location.circle")
-                .font(.title2)
-                .foregroundColor(.orange)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(
-                    String(
-                        localized: "permission.location.services_required_title",
-                        comment: "Alert title: Location Services permission needed")
-                )
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                Text(
-                    String(
-                        localized: "permission.location.macos_requires",
-                        comment: "Explanation of macOS LS requirement with privacy reassurance")
-                )
-                .font(.caption)
-                .foregroundColor(.secondary)
-            }
-            Spacer()
-            Button(String(localized: "common.action.authorize", comment: "Authorize/request permission button")) {
+        WiFiLensLocationPermissionCard {
+            if let onRequestAuthorization {
+                onRequestAuthorization()
+            } else {
                 viewModel.requestAuthorization()
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
         }
-        .padding(12)
-        .glassBackground(.regular, in: RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: - Environment Summary
@@ -1101,5 +1082,46 @@ private struct EarthGlobeView: NSViewRepresentable {
         coordinator.earthNode?.removeAnimation(forKey: "rotate")
         coordinator.innerGlowNode?.removeAnimation(forKey: "rotate")
         coordinator.glowNode?.removeAnimation(forKey: "rotate")
+    }
+}
+
+@MainActor
+public struct WiFiLensLocationPermissionCard: View {
+    let authorize: @MainActor () -> Void
+
+    public init(authorize: @escaping @MainActor () -> Void) {
+        self.authorize = authorize
+    }
+
+    public var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "location.circle")
+                .font(.title2)
+                .foregroundColor(.orange)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    String(
+                        localized: "permission.location.services_required_title",
+                        comment: "Alert title: Location Services permission needed")
+                )
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                Text(
+                    String(
+                        localized: "permission.location.macos_requires",
+                        comment: "Explanation of macOS LS requirement with privacy reassurance")
+                )
+                .font(.caption)
+                .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button(String(localized: "common.action.authorize", comment: "Authorize/request permission button")) {
+                authorize()
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+        .padding(12)
+        .glassBackground(.regular, in: RoundedRectangle(cornerRadius: 10))
     }
 }

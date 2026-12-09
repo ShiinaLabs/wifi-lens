@@ -1,44 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "CFBundleDisplayName" : {
-      "comment" : "Bundle display name",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "WiFi Lens"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WiFi Lens"
-          }
-        }
-      },
-      "shouldTranslate" : false
-    },
-    "CFBundleName" : {
-      "comment" : "Bundle name",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "WiFi Lens"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WiFi Lens"
-          }
-        }
-      },
-      "shouldTranslate" : false
-    },
     "NSBluetoothAlwaysUsageDescription" : {
       "comment" : "Privacy usage description shown by macOS when Bluetooth access is requested.",
       "extractionState" : "manual",

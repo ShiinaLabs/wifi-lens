@@ -2185,7 +2185,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.kaoru.WiFiLensTests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WiFi Lens.app/Contents/MacOS/WiFi Lens";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/WiFi Lens OSS Dev.app/Contents/MacOS/WiFi Lens OSS Dev";
 			};
 			name = Debug;
 		};
@@ -2330,8 +2330,7 @@
 				ENABLE_RESOURCE_ACCESS_USB = NO;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				INFOPLIST_FILE = "WiFiLens/WiFiLens-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "WiFi Lens OSS Dev";
-				INFOPLIST_KEY_CFBundleName = "WiFi Lens OSS Dev";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.6;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "WiFi Lens may use Bluetooth to discover nearby BLE devices and analyze signal strength when Bluetooth Analysis is enabled in Settings.";
@@ -2344,7 +2343,8 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.kaoru.wifi-lens.dev";
-				PRODUCT_NAME = "WiFi Lens";
+				PRODUCT_MODULE_NAME = WiFi_Lens;
+				PRODUCT_NAME = "WiFi Lens OSS Dev";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited) OSS";
