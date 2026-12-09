@@ -19,6 +19,7 @@ public struct SettingsView: View {
     /// detail ZStack, so page switches must be observed explicitly to stop a
     /// running sound preview.
     let isActive: Bool
+    let openPermissionGuide: (@MainActor () -> Void)?
     @Binding var bleEnabled: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,7 +63,8 @@ public struct SettingsView: View {
         onOpenExternalDestination: @escaping (ExternalDestination) -> Void,
         onScanIntervalChange: @escaping (Int) -> Void = { _ in },
         onRegulatoryRegionChange: @escaping (String) -> Void = { _ in },
-        isActive: Bool = true
+        isActive: Bool = true,
+        openPermissionGuide: (@MainActor () -> Void)? = nil
     ) {
         self.macVendorDatabaseSummary = macVendorDatabaseSummary
         self.updater = updater
@@ -77,8 +79,85 @@ public struct SettingsView: View {
         self.onScanIntervalChange = onScanIntervalChange
         self.onRegulatoryRegionChange = onRegulatoryRegionChange
         self.isActive = isActive
+        self.openPermissionGuide = openPermissionGuide
         _bleEnabled = bleEnabled
         _autoCheck = State(initialValue: updater.automaticallyChecksForUpdates)
+    }
+
+    private var standardPermissionsSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Image(systemName: "location.fill")
+                        .foregroundColor(.blue)
+                        .frame(width: 20)
+                    Text(
+                        String(
+                            localized: "settings.permissions.location_label",
+                            comment: "Location Services permission row label")
+                    )
+                    .font(.body)
+                    Spacer()
+                    PermissionStatusBadge(isAuthorized: locationPermission.isAuthorizedForSSID)
+                        .accessibilityIdentifier("permission-location-badge")
+                }
+                PermissionDescriptionText(
+                    String(
+                        localized: "settings.permissions.location_desc",
+                        comment: "Description of why Location Services is needed"))
+                Button(
+                    String(
+                        localized: "common.action.open_location_settings",
+                        comment: "Button to open Location Services settings")
+                ) {
+                    locationPermission.openLocationPreferences()
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+            }
+            .padding(.vertical, 4)
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .foregroundColor(.blue)
+                        .frame(width: 20)
+                    Text(
+                        String(
+                            localized: "settings.permissions.bluetooth_label",
+                            comment: "Bluetooth permission row label")
+                    )
+                    .font(.body)
+                    Spacer()
+                    PermissionStatusBadge(isAuthorized: bluetoothPermission?.isAuthorized ?? false)
+                        .accessibilityIdentifier("permission-bluetooth-badge")
+                        .opacity(bluetoothPermission != nil ? 1.0 : 0.5)
+                }
+                PermissionDescriptionText(
+                    String(
+                        localized: "settings.permissions.bluetooth_desc",
+                        comment: "Description of why Bluetooth is needed")
+                )
+                Button(
+                    String(
+                        localized: "common.action.open_bluetooth_settings",
+                        comment: "Button to open Bluetooth settings")
+                ) {
+                    bluetoothPermission?.openBluetoothPreferences()
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+                .disabled(bluetoothPermission == nil)
+                .opacity(bluetoothPermission == nil ? 0.5 : 1.0)
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Text(
+                String(
+                    localized: "settings.section.permissions",
+                    comment: "System permissions subsection header in settings"))
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: bleEnabled)
     }
 
     public var body: some View {
@@ -354,79 +433,13 @@ public struct SettingsView: View {
 
                     // MARK: - Permissions
 
-                    Section {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Image(systemName: "location.fill")
-                                    .foregroundColor(.blue)
-                                    .frame(width: 20)
-                                Text(
-                                    String(
-                                        localized: "settings.permissions.location_label",
-                                        comment: "Location Services permission row label")
-                                )
-                                .font(.body)
-                                Spacer()
-                                PermissionStatusBadge(isAuthorized: locationPermission.isAuthorizedForSSID)
-                                    .accessibilityIdentifier("permission-location-badge")
-                            }
-                            PermissionDescriptionText(
-                                String(
-                                    localized: "settings.permissions.location_desc",
-                                    comment: "Description of why Location Services is needed"))
-                            Button(
-                                String(
-                                    localized: "common.action.open_location_settings",
-                                    comment: "Button to open Location Services settings")
-                            ) {
-                                locationPermission.openLocationPreferences()
-                            }
-                            .buttonStyle(.link)
-                            .font(.callout)
-                        }
-                        .padding(.vertical, 4)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Image(systemName: "antenna.radiowaves.left.and.right")
-                                    .foregroundColor(.blue)
-                                    .frame(width: 20)
-                                Text(
-                                    String(
-                                        localized: "settings.permissions.bluetooth_label",
-                                        comment: "Bluetooth permission row label")
-                                )
-                                .font(.body)
-                                Spacer()
-                                PermissionStatusBadge(isAuthorized: bluetoothPermission?.isAuthorized ?? false)
-                                    .accessibilityIdentifier("permission-bluetooth-badge")
-                                    .opacity(bluetoothPermission != nil ? 1.0 : 0.5)
-                            }
-                            PermissionDescriptionText(
-                                String(
-                                    localized: "settings.permissions.bluetooth_desc",
-                                    comment: "Description of why Bluetooth is needed")
-                            )
-                            Button(
-                                String(
-                                    localized: "common.action.open_bluetooth_settings",
-                                    comment: "Button to open Bluetooth settings")
-                            ) {
-                                bluetoothPermission?.openBluetoothPreferences()
-                            }
-                            .buttonStyle(.link)
-                            .font(.callout)
-                            .disabled(bluetoothPermission == nil)
-                            .opacity(bluetoothPermission == nil ? 0.5 : 1.0)
-                        }
-                        .padding(.vertical, 4)
-                    } header: {
-                        Text(
-                            String(
-                                localized: "settings.section.permissions",
-                                comment: "System permissions subsection header in settings"))
+                    if let settingsSection = configuration.shellHooks.permissionGuide?.settingsSection,
+                        let openPermissionGuide
+                    {
+                        settingsSection(locationPermission, bluetoothPermission, openPermissionGuide)
+                    } else {
+                        standardPermissionsSection
                     }
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: bleEnabled)
 
                     // MARK: - MCP
                     Section {

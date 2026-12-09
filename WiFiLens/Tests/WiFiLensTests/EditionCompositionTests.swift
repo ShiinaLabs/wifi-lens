@@ -1,4 +1,5 @@
 import AppKit
+import CoreLocation
 import Testing
 
 @testable import WiFiLensCore
@@ -14,6 +15,22 @@ struct EditionCompositionTests {
 
         #expect(defaultScene.selectedPage == EditionAssemblyProvider.configuration.initialMainWindowRoute)
         #expect(fallbackScene.selectedPage == EditionAssemblyProvider.configuration.initialMainWindowRoute)
+    }
+
+    @MainActor
+    @Test("OSS offers its location guide at startup without replacing the settings section")
+    func ossOffersLocationGuideAtStartup() async throws {
+        let configuration = EditionAssemblyProvider.configuration
+        let guide = try #require(configuration.shellHooks.permissionGuide)
+        #expect(guide.settingsSection == nil)
+        #expect(configuration.requiresLiveWiFiAuthorization)
+
+        let location = LocationPermissionManager(liveAuthorizationEnabled: false)
+        location.authorizationStatus = .authorizedAlways
+        #expect(!(await guide.shouldPresentOnStartup(location, nil)))
+        location.authorizationStatus = .denied
+        #expect(await guide.shouldPresentOnStartup(location, nil))
+        #expect(!(await guide.shouldPresentOnStartup(location, nil)))
     }
 
     @MainActor

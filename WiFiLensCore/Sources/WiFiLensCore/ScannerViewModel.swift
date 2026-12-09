@@ -440,7 +440,7 @@ public final class ScannerViewModel {
         restartScanLoop()
     }
 
-    public func start() async {
+    public func start(requestLocationPermission: Bool = true) async {
         guard !isTerminating else { return }
         if let startupTask {
             await startupTask.value
@@ -468,7 +468,7 @@ public final class ScannerViewModel {
                 }
             }
 
-            locationManager.requestPermissionIfNeeded()
+            if requestLocationPermission { locationManager.requestPermissionIfNeeded() }
             locationManager.refreshStatus()
 
             // Observe WiFi power state changes — drives scan start/stop

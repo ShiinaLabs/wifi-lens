@@ -6,6 +6,7 @@ import Logging
 @Observable
 public final class BluetoothPermissionManager {
     private static let logger = Logger(label: "ble")
+    @ObservationIgnored private var authorizationRequest: CBCentralManager?
 
     public private(set) var authorizationStatus: CBManagerAuthorization = .notDetermined
     var showDeniedAlert = false
@@ -23,27 +24,23 @@ public final class BluetoothPermissionManager {
         refreshStatus()
     }
 
-    func refreshStatus() {
+    public func refreshStatus() {
         authorizationStatus = CBCentralManager.authorization
         showDeniedAlert = authorizationStatus == .denied || authorizationStatus == .restricted
+        if authorizationStatus != .notDetermined { authorizationRequest = nil }
         Self.logger.debug("Bluetooth auth status: \(authorizationStatus.rawValue)")
     }
 
     /// Creating a CBCentralManager triggers the system permission dialog
     /// when status is .notDetermined. We create a temporary one just for
     /// authorization — BLEScanner creates its own for actual scanning.
-    func requestPermissionIfNeeded() {
+    public func requestPermissionIfNeeded() {
         refreshStatus()
-        guard authorizationStatus == .notDetermined else { return }
-        let temp = CBCentralManager(delegate: nil, queue: nil)
-        // The act of initing CBCentralManager while .notDetermined shows
-        // the system dialog. The result is delivered via the CBCentralManager's
-        // delegate callback (handled by BLEScanner when scanning starts).
-        // Store a reference so it isn't immediately deallocated.
-        _ = temp
+        guard authorizationStatus == .notDetermined, authorizationRequest == nil else { return }
+        authorizationRequest = CBCentralManager(delegate: nil, queue: nil)
     }
 
-    func openBluetoothPreferences() {
+    public func openBluetoothPreferences() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth") {
             NSWorkspace.shared.open(url)
         }
