@@ -151,6 +151,12 @@ public struct SettingsView: View {
                 .opacity(bluetoothPermission == nil ? 0.5 : 1.0)
             }
             .padding(.vertical, 4)
+            if let openPermissionGuide {
+                Button(String(localized: "permission_guide.manage", comment: "Open the in-app permission guide")) {
+                    openPermissionGuide()
+                }
+                .accessibilityIdentifier("manage-permissions")
+            }
         } header: {
             Text(
                 String(

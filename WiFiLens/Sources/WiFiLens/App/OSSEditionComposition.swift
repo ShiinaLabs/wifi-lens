@@ -564,7 +564,8 @@ private struct OSSPermissionGuide: View {
             .disabled(checking)
             .accessibilityIdentifier("check-permissions")
             Spacer()
-            Button(copy(location.isAuthorizedForSSID ? "permission_guide.done" : "permission_guide.later")) {
+            let requiredPermissionsVerified = location.isAuthorizedForSSID && networkAccess == .reachable
+            Button(copy(requiredPermissionsVerified ? "permission_guide.done" : "permission_guide.later")) {
                 dismiss()
             }
             .keyboardShortcut(.cancelAction)
@@ -615,14 +616,18 @@ private struct OSSPermissionGuide: View {
 
     private func settingsButton(action: @escaping @MainActor () -> Void) -> some View {
         Button(action: action) {
-            Text(copy("permission_guide.settings_button")).frame(width: 64)
+            Text(copy("permission_guide.settings_button"))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 64)
         }
         .buttonStyle(.bordered)
     }
 
     private func authorizeButton(enabled: Bool, action: @escaping @MainActor () -> Void) -> some View {
         Button(action: action) {
-            Text(copy("permission_guide.authorize")).frame(width: 64)
+            Text(copy("permission_guide.authorize"))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 64)
         }
         .buttonStyle(.borderedProminent)
         .tint(enabled ? Color.accentColor : Color.gray)

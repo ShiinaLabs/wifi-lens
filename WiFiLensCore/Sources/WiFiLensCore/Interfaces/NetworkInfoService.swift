@@ -627,6 +627,8 @@ public enum NetworkInfoService {
 public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
     case reachable, blocked, unverified
 
+    public static let responseTimeoutSeconds: TimeInterval = 15
+
     public static func check() async -> Self {
         guard let network = SCDynamicStoreCopyValue(nil, "State:/Network/Global/IPv4" as CFString)
                 as? [String: Any],
@@ -652,12 +654,12 @@ public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
                         $0.usesInterfaceType(.wifi) || $0.usesInterfaceType(.wiredEthernet)
                     } ?? false
                     finish(localPath ? .reachable : .unverified)
-                case .failed, .waiting:
-                    if connection.currentPath?.unsatisfiedReason == .localNetworkDenied {
-                        finish(.blocked)
-                    } else if case .failed = state {
-                        finish(.unverified)
-                    }
+                case .waiting:
+                    // This is also reported while the permission prompt is
+                    // unanswered. Keep the same connection alive for .ready.
+                    break
+                case .failed:
+                    finish(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .blocked : .unverified)
                 case .cancelled:
                     finish(.unverified)
                 default:
@@ -665,7 +667,9 @@ public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
                 }
             }
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + 2) { finish(.unverified) }
+            queue.asyncAfter(deadline: .now() + responseTimeoutSeconds) {
+                finish(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .blocked : .unverified)
+            }
         }
     }
 }
