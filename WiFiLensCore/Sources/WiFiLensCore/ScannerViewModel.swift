@@ -85,6 +85,8 @@ public final class ScannerViewModel {
     public var locationManager: LocationPermissionManager
     let colorHasher = SSIDColorHasher()
     public let signalHistory = SignalHistoryStore()
+    @ObservationIgnored private var acceptedScanSequence: UInt64 = 0
+    @ObservationIgnored private var acceptedScanObservers: [UUID: @MainActor (WiFiAcceptedScanBatch) -> Void] = [:]
     let mcpServer = MCPServer()
     public let throughputMonitor = ThroughputMonitor()
     public var hiddenBSSIDs: Set<String> = []
@@ -780,7 +782,9 @@ public final class ScannerViewModel {
         regulatoryPipeline.inferredRegion = output.cycle.inferredRegion
 
         lastObservationTimestamp = output.cycle.observation.timestamp
-        ingestNetworks(output.rawNetworks, timestamp: lastObservationTimestamp)
+        ingestNetworks(
+            output.rawNetworks, timestamp: lastObservationTimestamp,
+            sourceObservationID: output.cycle.observation.sourceObservationID)
     }
 
     private func deduplicateNetworks(_ networks: [WiFiNetwork]) -> [WiFiNetwork] {
@@ -1043,7 +1047,19 @@ public final class ScannerViewModel {
         }
     }
 
-    private func ingestNetworks(_ networks: [WiFiNetwork], timestamp: Date) {
+    /// Observes future nonempty batches only. Callbacks run synchronously on
+    /// the main actor; schedule slow work elsewhere rather than blocking scans.
+    public func addAcceptedScanObserver(_ receive: @escaping @MainActor (WiFiAcceptedScanBatch) -> Void) -> UUID {
+        let id = UUID()
+        acceptedScanObservers[id] = receive
+        return id
+    }
+
+    public func removeAcceptedScanObserver(_ id: UUID) {
+        acceptedScanObservers.removeValue(forKey: id)
+    }
+
+    private func ingestNetworks(_ networks: [WiFiNetwork], timestamp: Date, sourceObservationID: UUID) {
         lastNetworks = networks
         let deduped = deduplicateNetworks(networks)
         deduplicatedNetworks = deduped
@@ -1051,11 +1067,16 @@ public final class ScannerViewModel {
         // Record RSSI history and snapshots using the observation cycle
         // timestamp so pending-cycle replays carry the actual capture time,
         // not the wall-clock moment they reached MainActor.
-        for nw in deduped {
-            let snap = makeSnapshot(for: nw, timestamp: timestamp)
-            signalHistory.record(bssid: nw.bssid, rssi: nw.rssi, snapshot: snap)
-        }
+        let snapshots = deduped.map { makeSnapshot(for: $0, timestamp: timestamp) }
+        signalHistory.recordScan(snapshots)
         rebuildProjection()
+        guard !snapshots.isEmpty else { return }
+        acceptedScanSequence &+= 1
+        guard !acceptedScanObservers.isEmpty else { return }
+        let batch = WiFiAcceptedScanBatch(
+            sourceObservationID: sourceObservationID, sequence: acceptedScanSequence,
+            capturedAt: timestamp, snapshots: snapshots)
+        for receive in Array(acceptedScanObservers.values) { receive(batch) }
     }
 
     private func rebuildProjection() {
@@ -1260,11 +1281,12 @@ public final class ScannerViewModel {
         func debugApplyNetworksForTesting(
             _ networks: [WiFiNetwork],
             supportedBands: Set<ChannelBand>,
-            timestamp: Date = Date()
+            timestamp: Date = Date(),
+            sourceObservationID: UUID = UUID()
         ) {
             self.supportedBands = supportedBands
             self.lastObservationTimestamp = timestamp
-            ingestNetworks(networks, timestamp: timestamp)
+            ingestNetworks(networks, timestamp: timestamp, sourceObservationID: sourceObservationID)
         }
 
         func debugStartScanLoopForTesting() async {
