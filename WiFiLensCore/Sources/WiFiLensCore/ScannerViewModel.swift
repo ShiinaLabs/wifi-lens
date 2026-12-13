@@ -340,7 +340,7 @@ public final class ScannerViewModel {
 
         cachedCombinedTableRows = deduplicatedNetworks.map { network in
             let seriesID = network.id
-            let ie = network.ieData.map { IEParser.parse(data: $0) }
+            let ie = network.informationElements
             let trend = signalHistory.trend(for: network.bssid)
             let isHiddenSSID = (ie?.isHiddenSSID ?? false) || (network.ssid ?? "").isEmpty
             let displayState =
@@ -805,7 +805,7 @@ public final class ScannerViewModel {
     }
 
     private func makeSnapshot(for network: WiFiNetwork, timestamp: Date) -> NetworkSnapshot {
-        let ie = network.ieData.map { IEParser.parse(data: $0) }
+        let ie = network.informationElements
         let phyMode = ie.map { phyLabel($0) } ?? ""
         let channelWidth = ie.map { chanWidthLabel($0) } ?? ""
         let ssid = network.ssid ?? ""
@@ -1029,7 +1029,7 @@ public final class ScannerViewModel {
             return false
         }
 
-        let ie = network.ieData.map { IEParser.parse(data: $0) }
+        let ie = network.informationElements
         let isHiddenSSID = (ie?.isHiddenSSID ?? false) || (network.ssid ?? "").isEmpty
         if hideHiddenSSIDs && isHiddenSSID {
             return false

@@ -31,12 +31,17 @@ struct WiFiObservationCycleContext: Sendable {
 }
 
 struct WiFiObservationCycleResult: Sendable {
-    public init(observation: WiFiObservation, inferredRegion: RegionInferenceResult) {
+    public init(
+        observation: WiFiObservation, inferredRegion: RegionInferenceResult, preparedNetworks: [WiFiNetwork]? = nil
+    ) {
         self.observation = observation
         self.inferredRegion = inferredRegion
+        self.preparedNetworks = preparedNetworks
     }
     public let observation: WiFiObservation
     let inferredRegion: RegionInferenceResult
+    /// Projection-only input; the persisted observation model is unchanged.
+    let preparedNetworks: [WiFiNetwork]?
 }
 
 protocol WiFiObservationPipelining: Sendable {
@@ -87,8 +92,9 @@ struct WiFiObservationPipeline: WiFiObservationPipelining {
                 interfaceName: status.interfaceName
             )
         }
+        let preparedNetworks = networks.map { $0.preparingInformationElements() }
         let adaptedNetworks = NetworkObservationAdapter.adaptAll(
-            networks,
+            preparedNetworks,
             confirmedCurrentBSSID: confirmedLink ? status.bssid : nil
         )
         let snapshot = WiFiEnvironmentSnapshot(
@@ -161,7 +167,8 @@ struct WiFiObservationPipeline: WiFiObservationPipelining {
         )
         return WiFiObservationCycleResult(
             observation: observation,
-            inferredRegion: inferredRegion
+            inferredRegion: inferredRegion,
+            preparedNetworks: preparedNetworks
         )
     }
 

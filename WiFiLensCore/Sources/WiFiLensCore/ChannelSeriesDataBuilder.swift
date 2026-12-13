@@ -15,7 +15,7 @@ enum ChannelSeriesDataBuilder {
             let band = nw.channel.band
             let reportedChannel = nw.channel.channelNumber
             let widthMHz = nw.channel.channelWidthMHz
-            let ie = nw.ieData.map { IEParser.parse(data: $0) }
+            let ie = nw.informationElements
             // Prefer the explicit HT secondary-channel direction when it is
             // available; CoreWLAN remains the fallback for non-HT or unknown
             // operation data.

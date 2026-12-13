@@ -73,7 +73,7 @@ enum IEOperatingChannelWidth: Equatable, Sendable {
 }
 
 /// Parsed 802.11 information elements and derived capabilities from beacon/probe response data.
-struct IEData {
+struct IEData: Sendable {
     /// Whether 802.11k (Radio Measurement) is supported
     var supports80211k: Bool = false
     /// Whether 802.11r (Fast BSS Transition) is supported

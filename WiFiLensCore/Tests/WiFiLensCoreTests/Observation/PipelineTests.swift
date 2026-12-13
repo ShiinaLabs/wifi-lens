@@ -54,6 +54,41 @@ struct PipelineTests {
         #expect(await sampler.callCount == 1)
     }
 
+    @Test("One scan keeps each sample's exact IE width separate from its CoreWLAN width")
+    @MainActor
+    func preparedSamplesKeepExactWidthThroughDeduplication() async throws {
+        let timestamp = Date(timeIntervalSince1970: 1_750_000_020)
+        let cycleID = UUID()
+        let bssid = "02:00:00:00:00:01"
+        let channel = WiFiChannel(band: .band5GHz, channelNumber: 36, channelWidthMHz: 80)
+        let weak = WiFiNetwork(
+            ssid: "Test", bssid: bssid, rssi: -65, channel: channel,
+            ieData: Data([192, 5, 2, 42, 0, 0, 0]))
+        let strongIE = Data([192, 5, 3, 42, 106, 0, 0])
+        let strong = WiFiNetwork(ssid: "Test", bssid: bssid, rssi: -45, channel: channel, ieData: strongIE)
+        let status = associatedStatus(
+            timestamp: timestamp, cycleID: cycleID, ssid: "Test", bssid: bssid, channel: 36,
+            band: .band5GHz, rssi: -45, routerIP: "192.0.2.1")
+        let pipeline = makeCyclePipeline(currentProvider: TestCountingCurrentConnectionProvider(result: status))
+        let result = await pipeline.produceCycle(
+            networks: [weak, strong],
+            context: cycleContext(timestamp: timestamp, cycleID: cycleID, supportedBands: [.band5GHz]))
+        let prepared = try #require(result.preparedNetworks)
+        #expect(prepared.map { $0.parsedInformationElements?.operatingChannelWidth } == [
+            .oneSixtyMHz, .eightyPlusEightyMHz,
+        ])
+        let observed = try #require(result.observation.environmentSnapshot?.networks)
+        #expect(observed.map(\.capabilities.channelWidth) == [160, 80])
+        #expect(observed.last?.rawIEData == strongIE)
+
+        let scanner = ScannerViewModel()
+        scanner.debugApplyNetworksForTesting(prepared, supportedBands: [.band5GHz], timestamp: timestamp)
+        let snapshot = try #require(scanner.signalHistory.allSnapshots[bssid]?.last)
+        #expect(snapshot.rssi == -45)
+        #expect(snapshot.channelWidth == "80+80")
+        #expect(snapshot.channelWidthMHz == 80)
+    }
+
     @Test("produceCycle marks the current channel only in the connected band")
     func productionCycleScopesCurrentChannelToBand() async {
         let timestamp = Date(timeIntervalSince1970: 1_750_000_050)

@@ -1352,6 +1352,36 @@ struct ScannerRuntimeMigrationTests {
         scanner.stop()
     }
 
+    @Test("scanner receives prepared IE values from the production observation pipeline")
+    func runtimeKeepsPreparedInformationElementsForScanner() async {
+        let source = ScriptedScanSource()
+        let runtime = WiFiObservationRuntime(
+            store: WiFiObservationStore(),
+            pipeline: WiFiObservationPipeline(gatewayEvidenceSampler: MockGatewayEvidenceSampler()),
+            scanSource: source,
+            interfaceSource: ImmediateInterfaceSnapshotSource()
+        )
+        let scanner = ScannerViewModel(
+            observationRuntime: runtime,
+            authorizationRefresh: { $0.authorizationStatus = .authorized }
+        )
+        scanner.locationManager.authorizationStatus = .authorized
+        let network = WiFiNetwork(
+            ssid: "Office", bssid: "02:00:00:00:00:01", rssi: -50,
+            channel: WiFiChannel(band: .band5GHz, channelNumber: 36, channelWidthMHz: 80),
+            ieData: Data([192, 5, 3, 42, 106, 0, 0])
+        )
+
+        await scanner.debugStartScanLoopForTesting()
+        await source.yield(.networks([network]))
+        await runtime.drainRawCyclesForTesting()
+
+        #expect(network.parsedInformationElements == nil)
+        #expect(scanner.lastNetworks.first?.parsedInformationElements?.operatingChannelWidth == .eightyPlusEightyMHz)
+        #expect(scanner.signalHistory.allSnapshots[network.bssid]?.last?.channelWidth == "80+80")
+        await scanner.stopForTermination()
+    }
+
     @Test("runtime outputs preserve filters and locked AP visibility")
     func outputPreservesPresentationState() async {
         let source = ScriptedScanSource()

@@ -7,7 +7,7 @@ enum NetworkObservationAdapter {
     ) -> WiFiNetworkObservation {
         let ieData = network.ieData
         let capabilities =
-            ieData.map { IEParser.parse(data: $0) }
+            network.informationElements
             .map { parseCapabilities($0, fallbackWidth: network.channel.channelWidthMHz) }
             ?? WiFiNetworkCapabilities.emptyWithWidth(network.channel.channelWidthMHz)
 
