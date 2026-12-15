@@ -1,56 +1,61 @@
-<h1 align="center">WiFi Lens Pro</h1>
-
-<p align="center"><strong>Descubre qué está pasando con tu Wi-Fi.</strong></p>
-<p align="center">Una app nativa para macOS de análisis Wi-Fi y diagnóstico de red.<br>Diagnostica problemas de conexión, observa tu red cuando lo necesites e investiga problemas recurrentes con evidencias históricas.</p>
-<p align="center"><a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8"><img src="assets/appstore-badge-en.svg" alt="Obtener WiFi Lens Pro en el Mac App Store" width="190"></a></p>
+<p align="center"><img src="assets/readme-app-icon.webp" alt="Icono de WiFi Lens" width="120" height="120"></p>
+<h1 align="center">WiFi Lens</h1>
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-14.6%2B-555?style=flat" alt="macOS 14.6+">
-  <img src="https://img.shields.io/badge/Chip-Intel%20%7C%20Apple%20Silicon-555?style=flat" alt="Intel y Apple Silicon">
-  <img src="https://img.shields.io/badge/Telemetry-None-555?style=flat" alt="Sin telemetría">
+  <a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest"><img src="https://img.shields.io/github/v/release/ShiinaLabs/wifi-lens?label=Version&amp;logo=github&amp;color=2563eb" alt="Última versión"></a>
+  <a href="https://github.com/ShiinaLabs/wifi-lens/releases"><img src="https://img.shields.io/github/downloads/ShiinaLabs/wifi-lens/WiFiLens.dmg?label=Downloads&amp;displayAssetName=false&amp;logo=github&amp;color=15803d" alt="Descargas de GitHub"></a>
+  <a href="https://github.com/ShiinaLabs/wifi-lens/stargazers"><img src="https://img.shields.io/github/stars/ShiinaLabs/wifi-lens?label=Stars&amp;style=flat&amp;logo=github&amp;color=aa6c10" alt="Estrellas de GitHub"></a>
+  <img src="https://img.shields.io/badge/macOS-14.6%2B-2563eb?logo=apple" alt="Requiere macOS 14.6 o posterior">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ShiinaLabs/wifi-lens?label=License&amp;logo=apache&amp;color=7c3aed" alt="Licencia del repositorio"></a>
 </p>
-<p align="center"><a href="https://wifi-lens.shiinalabs.com/es/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=github_readme">Sitio web oficial</a> &nbsp;·&nbsp; Pago único</p>
-<p align="center"><img src="assets/screenshot-network-experience.webp" alt="WiFi Lens Pro — análisis de fiabilidad de red en Network Experience" width="880"></p>
-<p align="center"><sub>Network Experience · Evalúa la fiabilidad de la red a partir de observaciones registradas</sub></p>
 
----
+*Una app nativa de macOS para analizar redes Wi-Fi, encontrar canales menos saturados y diagnosticar problemas de conexión.*
 
-<p align="center"><a href="README.md">🇺🇸 English</a> · <a href="README.de.md">🇩🇪 Deutsch</a> · <strong>🇪🇸 Español</strong> · <a href="README.fr.md">🇫🇷 Français</a> · <a href="README.zh-Hans.md">🇨🇳 简体中文</a> · <a href="README.ja.md">🇯🇵 日本語</a> · <a href="README.zh-Hant.md">🇭🇰 繁體中文</a></p>
+#### ¿Problemas de Wi-Fi que van y vienen? Pro puede registrarlos para que los revises más tarde.
 
-## Los problemas de Wi-Fi no esperan a que estés preparado
+## Capturas de pantalla
 
-La conexión Wi-Fi puede interrumpirse de repente, la latencia puede aumentar bruscamente o la conexión puede recuperarse por sí sola. Cuando te dispones a investigar, quizá el problema ya haya desaparecido.
+Una comprobación de conexión en directo, recomendaciones de canales y dos formas de revisar observaciones anteriores.
 
-**WiFi Lens Pro te ayuda a comprobar tu red ahora y a mantenerla bajo observación cuando lo necesites, para que los problemas recurrentes dejen evidencias que puedas investigar.**
+<p align="center">
+  <a href="assets/readme-grid-network-check.webp"><img src="assets/readme-grid-network-check.webp" alt="Network Check: ruta de conexión desde el Mac hasta Internet" width="46%"></a>
+  <a href="assets/readme-grid-problem-history.webp"><img src="assets/readme-grid-problem-history.webp" alt="Problem History: ejemplo de un problema con sus evidencias" width="46%"></a>
+</p>
 
-| **🔍 01 · Diagnosticar ahora** | **📡 02 · Mantener la observación** | **🗂️ 03 · Investigar el historial** |
-|:---|:---|:---|
-| Comprende tu conexión actual y el entorno inalámbrico | Recopila observaciones cuando lo necesites | Revisa la fiabilidad, las referencias históricas y las evidencias de problemas |
-| [Ver diagnóstico de red](#01--diagnosticar-ahora) | [Ver observación continua](#02--mantener-la-observación) | [Ver investigación histórica](#03--investigar-el-historial) |
+<p align="center">
+  <a href="assets/readme-grid-channels.webp"><img src="assets/readme-grid-channels.webp" alt="Calidad de canales: puntuaciones y recomendaciones" width="46%"></a>
+  <a href="assets/readme-grid-baseline.webp"><img src="assets/readme-grid-baseline.webp" alt="Network Experience: comparación con valores de referencia históricos" width="46%"></a>
+</p>
 
----
+## Obtener WiFi Lens
 
-## 01 · Diagnosticar ahora
+<p align="center"><a href="README.md">🇺🇸&nbsp;English</a> · <a href="README.de.md">🇩🇪&nbsp;Deutsch</a> · <strong>🇪🇸&nbsp;Español</strong> · <a href="README.fr.md">🇫🇷&nbsp;Français</a> · <a href="README.zh-Hans.md">🇨🇳&nbsp;简&#8288;体&#8288;中&#8288;文</a> · <a href="README.ja.md">🇯🇵&nbsp;日&#8288;本&#8288;語</a> · <a href="README.zh-Hant.md">🇭🇰&nbsp;繁&#8288;體&#8288;中&#8288;文</a></p>
 
-### Empieza por averiguar dónde puede estar el problema
+**WiFi Lens** es gratuito y de código abierto. Descárgalo desde [GitHub Releases](https://github.com/ShiinaLabs/wifi-lens/releases/latest) o instálalo con Homebrew:
+
+```sh
+brew tap ShiinaLabs/apps
+brew install --cask ShiinaLabs/apps/wifi-lens
+```
+
+**WiFi Lens Pro** es de pago único y añade observación continua y herramientas para investigar problemas anteriores.
+
+<p align="center"><a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&amp;ct=github_readme&amp;mt=8"><img src="assets/appstore-badge-en.svg" alt="Obtener WiFi Lens Pro en el Mac App Store" width="190"></a></p>
+
+Requiere macOS 14.6 o posterior en Apple Silicon o Intel. El análisis de 6 GHz requiere hardware Wi-Fi 6E o Wi-Fi 7.
+
+## Cómo usar WiFi Lens
+
+Empieza con **Network Check**. Si el problema aparece y desaparece, activa la observación continua en Pro para poder revisarlo más tarde.
+
+### 01 · Diagnosticar ahora
 
 Usa **Network Check** para revisar la ruta de conexión en tres etapas: **This Mac, LAN e Internet**. Consulta las comprobaciones del gateway, DNS, HTTP/HTTPS, IPv6 opcional y el proxy configurado. Los resultados ayudan a distinguir los fallos confirmados de los casos en los que no hay evidencias suficientes.
 
 Si el entorno inalámbrico puede estar implicado, el **análisis Wi-Fi** muestra las redes cercanas de 2,4 / 5 / 6 GHz, la intensidad de señal, el uso y la congestión de los canales, los detalles de seguridad y recomendaciones de canales adaptadas a la región.
 
-<table>
-<tr>
-<td width="50%" align="center"><img src="assets/screenshot-selfcheck.webp" alt="Diagnóstico de Network Check" width="100%"><sub>Network Check · Comprueba la conexión por etapas</sub></td>
-<td width="50%" align="center"><img src="assets/screenshot-hero.webp" alt="Análisis Wi-Fi en directo y recomendaciones de canales" width="100%"><sub>Análisis Wi-Fi · Explora el entorno inalámbrico</sub></td>
-</tr>
-</table>
-
 Estas dos capacidades en directo también están incluidas en la edición gratuita de código abierto. Pro las amplía con observación continua e investigación histórica.
 
----
-
-## 02 · Mantener la observación
-
-### No tienes que quedarte delante de la pantalla esperando a que vuelva el problema
+### 02 · Mantener la observación
 
 Algunas incidencias solo duran unos segundos. En lugar de abrir un analizador una y otra vez, puedes observar tu red cuando lo necesites y conservar registros para revisarlos más tarde.
 
@@ -60,11 +65,7 @@ Algunas incidencias solo duran unos segundos. En lugar de abrir un analizador un
 | **Continuous Observation** | Recopila opcionalmente observaciones de red compatibles después de cerrar la app Pro. Está desactivada de forma predeterminada y se pausa cuando el Mac entra en reposo. |
 | **Spectrum → Recording** | Registra los cambios de señal de un AP seleccionado. Puedes guardar las grabaciones y volver a cargarlas para revisarlas más tarde. |
 
----
-
-## 03 · Investigar el historial
-
-### El problema puede haber desaparecido, pero sus evidencias siguen siendo útiles
+### 03 · Investigar el historial
 
 Las capacidades históricas de Pro se centran en **Network Experience** y **Problem History**. Así puedes seguir las evidencias registradas en lugar de intentar interpretar por tu cuenta una colección de gráficos desconectados.
 
@@ -80,19 +81,6 @@ Compara las mediciones guardadas de latencia del gateway con referencias histór
 
 Consulta los registros de problemas guardados, sus evidencias y las observaciones posteriores. Cuando las evidencias lo justifiquen, puedes seguir una sugerencia de comprobación hasta la herramienta correspondiente. La ejecución de esa comprobación sigue siendo una acción que realiza el usuario de forma explícita.
 
-<table>
-<tr>
-<td width="50%" align="center"><img src="assets/screenshot-historical-baseline.webp" alt="Comparación histórica de la latencia del gateway" width="100%"><sub>Historical Baseline · Compara mediciones históricas compatibles</sub></td>
-<td width="50%" align="center"><img src="assets/screenshot-problem-history.webp" alt="Registros y evidencias de Problem History" width="100%"><sub>Problem History · Revisa los problemas registrados y sus evidencias</sub></td>
-</tr>
-</table>
-
-<p align="center"><strong>Comprueba lo que ocurre ahora, observa la red con el tiempo e investiga más adelante.</strong></p>
-<p align="center">Esa es la experiencia completa de WiFi Lens Pro.</p>
-<p align="center"><a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8"><strong>Obtener WiFi Lens Pro</strong></a></p>
-
----
-
 ## Más herramientas útiles
 
 Además de este flujo de trabajo, WiFi Lens ofrece pruebas de roaming, mapas de calor de canales, AP Radar, escaneo Bluetooth LE, exportación de gráficos e integración MCP local.
@@ -100,6 +88,7 @@ Además de este flujo de trabajo, WiFi Lens ofrece pruebas de roaming, mapas de 
 WiFi Lens Pro también incluye **Wi-Fi Calling Test** para escenarios específicos de operadores, con perfiles predefinidos o valores MCC/MNC personalizados.
 
 ## Pro y código abierto
+
 
 La edición gratuita de código abierto ofrece análisis Wi-Fi en directo y diagnóstico de red local. **WiFi Lens Pro** amplía esas capacidades con observación continua, análisis histórico e investigación de problemas.
 
@@ -114,8 +103,6 @@ La edición gratuita de código abierto ofrece análisis Wi-Fi en directo y diag
 | Registros de problemas e investigación histórica | ✓ | — |
 | Grabación de espectro y Wi-Fi Calling Test | ✓ | — |
 
-<p align="center"><a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8">Obtener WiFi Lens Pro</a> &nbsp;·&nbsp; <a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest">Descargar la edición gratuita de código abierto</a></p>
-
 ---
 
 ## Privacidad y datos
@@ -129,22 +116,9 @@ WiFi Lens procesa los datos de escaneo Wi-Fi en tu Mac. No requiere cuenta, sinc
 
 Consulta la [política de privacidad completa](https://wifi-lens.shiinalabs.com/es/privacy/?utm_source=github&utm_medium=readme&utm_campaign=github_readme).
 
-## Obtener WiFi Lens
+<a href="https://wifi-lens.shiinalabs.com/es/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=github_readme">Sitio web oficial</a>
 
-**WiFi Lens Pro:** Compra única en el [Mac App Store](https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8). Requiere macOS 14.6+ y es compatible con Intel y Apple Silicon. El escaneo de 6 GHz requiere hardware Wi-Fi 6E/7.
-
-**WiFi Lens de código abierto:** Descárgalo desde [GitHub Releases](https://github.com/ShiinaLabs/wifi-lens/releases/latest) o mediante Homebrew:
-
-<p>
-<a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest"><img src="https://img.shields.io/github/v/release/ShiinaLabs/wifi-lens?label=Latest&amp;color=2563eb" alt="Última versión"></a>
-<a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest"><img src="https://img.shields.io/github/downloads/ShiinaLabs/wifi-lens/WiFiLens.dmg?label=Downloads&amp;displayAssetName=false&amp;color=2563eb" alt="Descargas"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Licencia Apache 2.0"></a>
-</p>
-
-```sh
-brew tap ShiinaLabs/apps
-brew install --cask ShiinaLabs/apps/wifi-lens
-```
+## Integración y desarrollo
 
 <details>
 <summary><strong>IA / MCP: integración y configuración</strong></summary>

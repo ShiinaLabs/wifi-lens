@@ -1,86 +1,71 @@
-<h1 align="center">WiFi Lens Pro</h1>
+<p align="center"><img src="assets/readme-app-icon.webp" alt="WiFi Lens 应用图标" width="120" height="120"></p>
+<h1 align="center">WiFi Lens</h1>
+<p align="center">
+  <a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest"><img src="https://img.shields.io/github/v/release/ShiinaLabs/wifi-lens?label=Version&amp;logo=github&amp;color=2563eb" alt="最新版本"></a>
+  <a href="https://github.com/ShiinaLabs/wifi-lens/releases"><img src="https://img.shields.io/github/downloads/ShiinaLabs/wifi-lens/WiFiLens.dmg?label=Downloads&amp;displayAssetName=false&amp;logo=github&amp;color=15803d" alt="GitHub 下载量"></a>
+  <a href="https://github.com/ShiinaLabs/wifi-lens/stargazers"><img src="https://img.shields.io/github/stars/ShiinaLabs/wifi-lens?label=Stars&amp;style=flat&amp;logo=github&amp;color=aa6c10" alt="GitHub 星标数"></a>
+  <img src="https://img.shields.io/badge/macOS-14.6%2B-2563eb?logo=apple" alt="需要 macOS 14.6 或更新版本">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ShiinaLabs/wifi-lens?label=License&amp;logo=apache&amp;color=7c3aed" alt="仓库许可证"></a>
+</p>
 
-<p align="center"><strong>看清 Wi-Fi 正在发生什么。</strong></p>
+*适用于 macOS 的原生 Wi-Fi 分析工具，帮你找到更空闲的信道，排查连接问题。*
+
+#### Wi-Fi 时好时坏？Pro 可以留下记录，方便事后回看。
+
+## 界面截图
+
+实时检查连接、查看信道建议，以及用两种方式回看观测记录。
 
 <p align="center">
-  原生 macOS Wi-Fi 分析与网络诊断应用。<br>
-  实时排查连接问题，按需持续观测，并利用历史证据调查反复出现的异常。
+  <a href="assets/readme-grid-network-check.webp"><img src="assets/readme-grid-network-check.webp" alt="网络自检：从本机到互联网的连接路径" width="46%"></a>
+  <a href="assets/readme-grid-problem-history.webp"><img src="assets/readme-grid-problem-history.webp" alt="问题记录：一条示例问题及其证据" width="46%"></a>
 </p>
 
 <p align="center">
-  <a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8"><img src="assets/appstore-badge-en.svg" alt="在 Mac App Store 获取 WiFi Lens Pro" width="190"></a>
+  <a href="assets/readme-grid-channels.webp"><img src="assets/readme-grid-channels.webp" alt="信道质量：评分和信道建议" width="46%"></a>
+  <a href="assets/readme-grid-baseline.webp"><img src="assets/readme-grid-baseline.webp" alt="网络体验：历史基准对比" width="46%"></a>
 </p>
+
+## 获取 WiFi Lens
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-14.6%2B-555?style=flat" alt="macOS 14.6+">
-  <img src="https://img.shields.io/badge/Chip-Intel%20%7C%20Apple%20Silicon-555?style=flat" alt="Intel 与 Apple Silicon">
-  <img src="https://img.shields.io/badge/Telemetry-None-555?style=flat" alt="无遥测">
+  <a href="README.md">🇺🇸&nbsp;English</a> ·
+  <a href="README.de.md">🇩🇪&nbsp;Deutsch</a> ·
+  <a href="README.es-ES.md">🇪🇸&nbsp;Español</a> ·
+  <a href="README.fr.md">🇫🇷&nbsp;Français</a> ·
+  <strong>🇨🇳&nbsp;简&#8288;体&#8288;中&#8288;文</strong> ·
+  <a href="README.ja.md">🇯🇵&nbsp;日&#8288;本&#8288;語</a> ·
+  <a href="README.zh-Hant.md">🇭🇰&nbsp;繁&#8288;體&#8288;中&#8288;文</a>
 </p>
+
+**WiFi Lens** 免费且开源，可从 [GitHub Releases](https://github.com/ShiinaLabs/wifi-lens/releases/latest) 下载，也可用 Homebrew 安装：
+
+```sh
+brew tap ShiinaLabs/apps
+brew install --cask ShiinaLabs/apps/wifi-lens
+```
+
+**WiFi Lens Pro** 为一次性购买，在开源版的基础上增加持续观测和历史调查工具。
 
 <p align="center">
-  <a href="https://wifi-lens.shiinalabs.com/zh-Hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=github_readme">官方网站</a>
-  &nbsp;·&nbsp; 一次性购买
+  <a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&amp;ct=github_readme&amp;mt=8"><img src="assets/appstore-badge-en.svg" alt="在 Mac App Store 获取 WiFi Lens Pro" width="190"></a>
 </p>
 
-<p align="center">
-  <img src="assets/screenshot-network-experience.webp" alt="WiFi Lens Pro — Network Experience 网络可靠性分析" width="880">
-</p>
+支持搭载 Apple Silicon 或 Intel 的 Mac，需要 macOS 14.6 或更新版本。扫描 6 GHz 需要 Wi-Fi 6E 或 Wi-Fi 7 硬件。
 
-<p align="center"><sub>Network Experience · 根据实际观测评估网络可靠性</sub></p>
+## 如何使用 WiFi Lens
 
----
+先用 **网络自检（Network Check）** 检查连接。遇到时好时坏的问题，可以先开启 Pro 的持续观测，方便事后回看记录。
 
-<p align="center">
-  <a href="README.md">🇺🇸 English</a> ·
-  <a href="README.de.md">🇩🇪 Deutsch</a> ·
-  <a href="README.es-ES.md">🇪🇸 Español</a> ·
-  <a href="README.fr.md">🇫🇷 Français</a> ·
-  <strong>🇨🇳 简体中文</strong> ·
-  <a href="README.ja.md">🇯🇵 日本語</a> ·
-  <a href="README.zh-Hant.md">🇭🇰 繁體中文</a>
-</p>
-
-## 网络问题，不会等你准备好
-
-Wi-Fi 偶尔断连、延迟突然升高、连接过一会儿又恢复。等你想排查时，问题可能已经消失。
-
-**WiFi Lens Pro 不只帮助你检查现在的网络，还会在需要时持续观测，让过去的问题有迹可循。**
-
-| **🔍 01 · 实时排查** | **📡 02 · 持续观测** | **🗂️ 03 · 历史调查** |
-|:---|:---|:---|
-| 了解当前连接与无线环境 | 在需要时持续收集观测结果 | 回看可靠性、历史基准与问题证据 |
-| [查看网络诊断](#01--实时排查) | [了解持续观测](#02--持续观测) | [调查历史问题](#03--历史调查) |
-
----
-
-## 01 · 实时排查
-
-### 先确认问题在哪里
+### 01 · 实时排查
 
 使用 **网络自检（Network Check）**，从 **This Mac、LAN、Internet** 三个阶段检查连接路径。你可以查看网关、DNS、HTTP/HTTPS、可选 IPv6 和代理相关检查结果，区分已确认的问题与证据不足的情况。
 
 当问题与无线环境有关时，**Wi-Fi 分析**可以展示附近 2.4 / 5 / 6 GHz 网络、信号强度、信道使用与拥堵、网络安全信息及区域信道建议。
 
-<table>
-<tr>
-<td width="50%" align="center">
-  <img src="assets/screenshot-selfcheck.webp" alt="Network Check 网络自检界面" width="100%">
-  <sub>Network Check · 逐阶段检查连接</sub>
-</td>
-<td width="50%" align="center">
-  <img src="assets/screenshot-hero.webp" alt="Wi-Fi 实时分析与信道建议" width="100%">
-  <sub>Wi-Fi 分析 · 查看附近的无线环境</sub>
-</td>
-</tr>
-</table>
-
 这两项实时能力也包含在免费开源版中。Pro 在此基础上提供持续观测与历史调查工作流。
 
----
-
-## 02 · 持续观测
-
-### 不必守在屏幕前等待问题再次出现
+### 02 · 持续观测
 
 有些异常只持续几秒。与其不断打开扫描器，不如在需要时保留一段可回顾的观测记录。
 
@@ -90,12 +75,7 @@ Wi-Fi 偶尔断连、延迟突然升高、连接过一会儿又恢复。等你�
 | **持续观测（Continuous Observation）** | 可选地在 Pro 应用关闭后继续采集受支持的网络观测结果；默认关闭，Mac 睡眠时暂停。 |
 | **频谱录制（Spectrum → Recording）** | 录制选定 AP 的信号变化，之后重新加载并查看记录。 |
 
-
----
-
-## 03 · 历史调查
-
-### 问题过去了，证据仍然有价值
+### 03 · 历史调查
 
 Pro 的历史能力集中在 **Network Experience** 和 **Problem History**，不是让用户在一堆图表里自行猜测。
 
@@ -111,25 +91,6 @@ Pro 的历史能力集中在 **Network Experience** 和 **Problem History**，�
 
 查看已经保存的问题记录、支持证据和后续观测。对于有依据的发现，可以查看建议的下一步检查并进入相应工具；检查仍由用户主动执行。
 
-<table>
-<tr>
-<td width="50%" align="center">
-  <img src="assets/screenshot-historical-baseline.webp" alt="Historical Baseline 网关延迟历史基准对比" width="100%">
-  <sub>Historical Baseline · 对比有依据的历史参考</sub>
-</td>
-<td width="50%" align="center">
-  <img src="assets/screenshot-problem-history.webp" alt="Problem History 问题记录与证据" width="100%">
-  <sub>Problem History · 回顾问题记录与证据</sub>
-</td>
-</tr>
-</table>
-
-<p align="center"><strong>从现在的检查，到长期观测，再到事后调查。</strong></p>
-<p align="center">这才是 WiFi Lens Pro 的完整体验。</p>
-<p align="center"><a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8"><strong>获取 WiFi Lens Pro</strong></a></p>
-
----
-
 ## 更多实用工具
 
 除了上述工作流，你还可以使用漫游测试、信道热力图、AP Radar、Bluetooth LE 扫描、图表导出和本地 MCP 集成。
@@ -137,6 +98,7 @@ Pro 的历史能力集中在 **Network Experience** 和 **Problem History**，�
 WiFi Lens Pro 另提供面向运营商场景的 **Wi-Fi Calling Test**，支持运营商预设或自定义 MCC/MNC。
 
 ## Pro 与开源版
+
 
 开源版是免费的实时 Wi-Fi 分析与本地网络诊断工具。**WiFi Lens Pro** 则在此基础上增加持续观测、历史分析和问题调查能力。
 
@@ -151,12 +113,6 @@ WiFi Lens Pro 另提供面向运营商场景的 **Wi-Fi Calling Test**，支持�
 | 问题记录与历史调查 | ✓ | — |
 | 频谱录制、Wi-Fi Calling Test | ✓ | — |
 
-<p align="center">
-  <a href="https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8">获取 WiFi Lens Pro</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest">下载免费开源版</a>
-</p>
-
 ---
 
 ## 隐私与数据
@@ -170,22 +126,9 @@ WiFi Lens 在本机处理 Wi-Fi 扫描数据，不需要账号，不使用云端
 
 详见 [完整隐私政策](https://wifi-lens.shiinalabs.com/zh-Hans/privacy/?utm_source=github&utm_medium=readme&utm_campaign=github_readme)。
 
-## 获取 WiFi Lens
+<a href="https://wifi-lens.shiinalabs.com/zh-Hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=github_readme">官方网站</a>
 
-**WiFi Lens Pro**：通过 [Mac App Store](https://apps.apple.com/app/apple-store/id6776590746?pt=128979395&ct=github_readme&mt=8) 一次性购买。支持 macOS 14.6+、Intel 和 Apple Silicon；6 GHz 扫描需要 Wi-Fi 6E/7 硬件。
-
-**WiFi Lens 开源版**：[GitHub Releases](https://github.com/ShiinaLabs/wifi-lens/releases/latest) 或 Homebrew：
-
-<p>
-  <a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest"><img src="https://img.shields.io/github/v/release/ShiinaLabs/wifi-lens?label=Latest&amp;color=2563eb" alt="最新版本"></a>
-  <a href="https://github.com/ShiinaLabs/wifi-lens/releases/latest"><img src="https://img.shields.io/github/downloads/ShiinaLabs/wifi-lens/WiFiLens.dmg?label=Downloads&amp;displayAssetName=false&amp;color=2563eb" alt="下载量"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0 许可证"></a>
-</p>
-
-```sh
-brew tap ShiinaLabs/apps
-brew install --cask ShiinaLabs/apps/wifi-lens
-```
+## 集成与开发
 
 <details>
 <summary><strong>AI / MCP：查看集成与配置</strong></summary>
