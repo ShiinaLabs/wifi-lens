@@ -9,6 +9,20 @@ public struct WiFiNetwork: Sendable, Identifiable {
     public let channel: WiFiChannel
     let isIBSS: Bool
     let ieData: Data?
+    private(set) var parsedInformationElements: IEData?
+
+    /// Raw inputs can still be projected by standalone callers. A production
+    /// observation prepares one value and passes it to each of its consumers.
+    var informationElements: IEData? {
+        parsedInformationElements ?? ieData.map { IEParser.parse(data: $0) }
+    }
+
+    func preparingInformationElements() -> Self {
+        guard parsedInformationElements == nil, let ieData else { return self }
+        var prepared = self
+        prepared.parsedInformationElements = IEParser.parse(data: ieData)
+        return prepared
+    }
 
     public init?(from cwNetwork: CWNetwork) {
         guard let wlanChannel = cwNetwork.wlanChannel else { return nil }

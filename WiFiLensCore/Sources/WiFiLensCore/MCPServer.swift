@@ -547,7 +547,7 @@ final class MCPServer: @unchecked Sendable {
     }
 
     private static func entryDict(_ nw: WiFiNetwork, detail: Bool) -> [String: Any] {
-        let ie = nw.ieData.map { IEParser.parse(data: $0) }
+        let ie = nw.informationElements
         var dict: [String: Any] = [
             "ssid": nw.ssid ?? "n/a",
             "bssid": nw.bssid,

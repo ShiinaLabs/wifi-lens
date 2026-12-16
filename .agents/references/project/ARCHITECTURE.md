@@ -90,7 +90,7 @@ targets and public package dependencies.
 - **ChartSeriesData split**: `ChartSeriesDomainData` (immutable network identity) + `ChartSeriesRenderState` (mutable visual state: animated `displayRSSI`, `color`, filter/visibility flags, trend indicators). `ChartSeriesData` wraps both with computed passthrough properties
 - `displayRSSI` animates toward `rssi` each tick for smooth Gaussian curve transitions
 - AP roaming transitions share a single timestamp between old and new segments, eliminating gaps on the timeline
-- Signal history (`SignalHistoryStore`) keeps 20 snapshots per BSSID in memory
+- Signal history (`SignalHistoryStore`) keeps up to 20 entries per BSSID and up to 512 recently observed BSSIDs by default. It evicts both RSSI and snapshots together after applying the full scan. The live cache is not an event log.
 - Shared source contracts such as `SignalHistoryStore.allSnapshots` should remain
   stable for authorized downstream consumers. Public code must not depend on
   private implementation types.

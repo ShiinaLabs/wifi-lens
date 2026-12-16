@@ -315,6 +315,31 @@ struct WiFiNetworkTests {
 // MARK: - ScannerViewModel behavior
 
 @Suite("ScannerViewModel behavior") @MainActor struct ScannerViewModelBehaviorTests {
+    @Test("Accepted scan observers see a deduplicated batch, not rolling display history")
+    func acceptedScanObserversReceiveOnlyFutureBatches() {
+        let scanner = ScannerViewModel()
+        let time = Date(timeIntervalSince1970: 100)
+        let identity = UUID()
+        let channel = WiFiChannel(band: .band24GHz, channelNumber: 6)
+        let weaker = WiFiNetwork(ssid: "Office", bssid: "aa", rssi: -72, channel: channel)
+        let stronger = WiFiNetwork(ssid: "Office", bssid: "aa", rssi: -45, channel: channel)
+        scanner.debugApplyNetworksForTesting([weaker], supportedBands: [.band24GHz], timestamp: time)
+        var batches: [WiFiAcceptedScanBatch] = []
+        let token = scanner.addAcceptedScanObserver { batches.append($0) }
+        scanner.debugApplyNetworksForTesting([], supportedBands: [.band24GHz], timestamp: time)
+        #expect(batches.isEmpty)
+        scanner.debugApplyNetworksForTesting(
+            [weaker, stronger], supportedBands: [.band24GHz], timestamp: time, sourceObservationID: identity)
+        scanner.debugApplyNetworksForTesting([weaker], supportedBands: [.band24GHz], timestamp: time)
+        scanner.removeAcceptedScanObserver(token)
+        scanner.debugApplyNetworksForTesting([stronger], supportedBands: [.band24GHz], timestamp: time)
+        #expect(batches.count == 2)
+        #expect(batches.first?.sourceObservationID == identity)
+        #expect(batches.first?.capturedAt == time)
+        #expect(batches.map { $0.snapshots.map(\.rssi) } == [[-45], [-72]])
+        #expect(batches.map(\.sequence) == [2, 3])
+    }
+
     private func makeNetwork(
         ssid: String?,
         bssid: String,

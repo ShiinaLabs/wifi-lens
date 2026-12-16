@@ -2,7 +2,7 @@ import Foundation
 
 /// A lightweight snapshot of a single network from one scan moment.
 /// Stored per BSSID for trend charts and future data export.
-public struct NetworkSnapshot: Codable {
+public struct NetworkSnapshot: Codable, Sendable {
     public let timestamp: Date
     public let bssid: String
     public let ssid: String
@@ -97,4 +97,13 @@ public struct NetworkSnapshot: Codable {
         default: return 20
         }
     }
+}
+
+/// One accepted, successful scan after the scanner's existing AP
+/// deduplication. Its sequence is monotonic within one scanner instance.
+public struct WiFiAcceptedScanBatch: Sendable {
+    public let sourceObservationID: UUID
+    public let sequence: UInt64
+    public let capturedAt: Date
+    public let snapshots: [NetworkSnapshot]
 }

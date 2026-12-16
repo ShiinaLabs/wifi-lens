@@ -3,19 +3,40 @@ import Foundation
 public enum TrendDirection { case up, down, stable }
 
 /// Retains recent RSSI readings and full network snapshots per BSSID
-/// for trend indication, chart history, and future data export.
+/// for live trend indication and chart history. This is not an event log.
 /// All access is on @MainActor so no locking is needed.
 @MainActor
 public final class SignalHistoryStore {
     private var history: [String: [Int]] = [:]
     private var snapshots: [String: [NetworkSnapshot]] = [:]
+    private var lastSeen: [String: UInt64] = [:]
+    private var recordSequence: UInt64 = 0
     private let maxCount: Int
+    private let maxBSSIDs: Int
 
-    public init(maxCount: Int = 20) {
-        self.maxCount = maxCount
+    public init(maxCount: Int = 20, maxBSSIDs: Int = 512) {
+        self.maxCount = max(0, maxCount)
+        self.maxBSSIDs = max(0, maxBSSIDs)
     }
 
     public func record(bssid: String, rssi: Int, snapshot: NetworkSnapshot? = nil) {
+        append(bssid: bssid, rssi: rssi, snapshot: snapshot)
+        evictOldestNetworks()
+    }
+
+    /// Apply the whole scan before eviction so that a returning network's
+    /// history survives even if a new network appeared earlier in this scan.
+    func recordScan(_ scan: [NetworkSnapshot]) {
+        for snapshot in scan {
+            append(bssid: snapshot.bssid, rssi: snapshot.rssi, snapshot: snapshot)
+        }
+        evictOldestNetworks()
+    }
+
+    private func append(bssid: String, rssi: Int, snapshot: NetworkSnapshot?) {
+        guard maxCount > 0, maxBSSIDs > 0 else { return }
+        recordSequence += 1
+        lastSeen[bssid] = recordSequence
         // RSSI
         var entries = history[bssid] ?? []
         entries.append(rssi)
@@ -32,6 +53,17 @@ public final class SignalHistoryStore {
                 snaps.removeFirst(snaps.count - maxCount)
             }
             snapshots[bssid] = snaps
+        }
+    }
+
+    private func evictOldestNetworks() {
+        let excess = lastSeen.count - maxBSSIDs
+        guard excess > 0 else { return }
+        let oldest = lastSeen.sorted { $0.value < $1.value }.prefix(excess)
+        for (bssid, _) in oldest {
+            history.removeValue(forKey: bssid)
+            snapshots.removeValue(forKey: bssid)
+            lastSeen.removeValue(forKey: bssid)
         }
     }
 
@@ -60,16 +92,9 @@ public final class SignalHistoryStore {
         return snaps
     }
 
-    /// All RSSI history (unfiltered). OSS tree: test-only references.
-    /// NOTE (DD-5, 2026-08-16): keep in sync with the allSnapshots contract.
+    /// All RSSI history currently retained by the trend cache.
     public var allHistory: [String: [Int]] { history }
 
-    /// All snapshots (unfiltered) — cross-edition contract.
-    /// NOTE (DD-5, 2026-08-16): consumed by the Pro recording feature as its
-    /// per-tick snapshot source. This is NOT dead or reserved API: changes must
-    /// be verified against both the OSS and Pro schemes (verify.sh). The
-    /// earlier "for session persistence" comment was misleading; re-evaluate
-    /// naming when the session model is designed.
+    /// All snapshots currently retained by the trend cache.
     public var allSnapshots: [String: [NetworkSnapshot]] { snapshots }
-
 }

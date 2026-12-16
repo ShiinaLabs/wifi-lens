@@ -412,7 +412,7 @@ public final class WiFiObservationRuntime {
         guard admit(cycle.observation) else { return true }
         outputProjection?(
             WiFiObservationScanOutput(
-                rawNetworks: networks,
+                rawNetworks: cycle.preparedNetworks ?? networks,
                 cycle: cycle,
                 interfaceSnapshot: interfaceSnapshot,
                 interfaceName: cache.interfaceName,

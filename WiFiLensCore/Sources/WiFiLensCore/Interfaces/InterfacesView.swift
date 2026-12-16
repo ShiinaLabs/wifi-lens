@@ -709,7 +709,7 @@ public struct InterfacesView: View {
         // Protocol bonus
         let ie = scannerViewModel.lastNetworks
             .first(where: { $0.bssid == bssid })
-            .flatMap { $0.ieData.map { IEParser.parse(data: $0) } }
+            .flatMap(\.informationElements)
         let k = ie?.supports80211k ?? false
         let r = ie?.supports80211r ?? false
         let v = ie?.supports80211v ?? false
@@ -751,7 +751,7 @@ public struct InterfacesView: View {
         let bssid = wifi.bssid ?? ""
         let ie = scannerViewModel.lastNetworks
             .first(where: { $0.bssid == bssid })
-            .flatMap { $0.ieData.map { IEParser.parse(data: $0) } }
+            .flatMap(\.informationElements)
         let mcs = ie?.mcsSummary ?? ""
         let nss = ie?.nssSummary ?? ""
         if mcs.isEmpty && nss.isEmpty {
@@ -765,7 +765,7 @@ public struct InterfacesView: View {
         let bssid = wifi.bssid ?? ""
         let ie = scannerViewModel.lastNetworks
             .first(where: { $0.bssid == bssid })
-            .flatMap { $0.ieData.map { IEParser.parse(data: $0) } }
+            .flatMap(\.informationElements)
         guard let ie else { return "—" }
         var parts: [String] = []
         if ie.supports80211k { parts.append("k") }
