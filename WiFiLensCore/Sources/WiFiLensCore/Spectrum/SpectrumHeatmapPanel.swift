@@ -165,7 +165,7 @@ struct SpectrumHeatmapPanel: View {
         rssiRange: ClosedRange<Double>,
         plotRect: CGRect
     ) -> some View {
-        Canvas { context, _ in
+        Canvas { context, size in
             let labelColor = Color.white.opacity(0.58)
             let rssiValues = Self.rssiReferenceValues(for: rssiRange)
             let labels = Self.rssiAxisLabels(for: rssiRange)
@@ -177,14 +177,14 @@ struct SpectrumHeatmapPanel: View {
                         rssiRange: rssiRange
                     )
                 else { continue }
+                let topmost = index == labels.count - 1
                 let label = Text(labels[index])
-                    .font(index == labels.count - 1 ? .system(size: 8) : .caption2)
+                    .font(topmost ? .system(size: 8) : .caption2)
                     .foregroundColor(labelColor)
-                context.draw(
-                    context.resolve(label),
-                    at: CGPoint(x: plotRect.minX - 4, y: y),
-                    anchor: .trailing
-                )
+                let resolved = context.resolve(label)
+                let labelX = Self.rssiLabelTrailingX(
+                    plotMinX: plotRect.minX, topmostLabelWidth: topmost ? resolved.measure(in: size).width : nil)
+                context.draw(resolved, at: CGPoint(x: labelX, y: y), anchor: .trailing)
             }
 
             let ticks = SpectrumHeatmapLayout.channelTicks(
@@ -203,6 +203,12 @@ struct SpectrumHeatmapPanel: View {
                 )
             }
         }
+    }
+
+    static func rssiLabelTrailingX(plotMinX: CGFloat, topmostLabelWidth: CGFloat?) -> CGFloat {
+        let aligned = plotMinX - 4
+        guard let topmostLabelWidth else { return aligned }
+        return max(aligned, topmostLabelWidth + 4)
     }
 
     static func plotRect(in size: CGSize) -> CGRect {

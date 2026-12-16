@@ -61,7 +61,9 @@ struct BandChartLayout {
             let isSelected = series.id == selectedNetworkID
             let opacity: Double = hasSelection ? (isSelected ? 1.0 : 0.25) : 1.0
             let labelSize = estimatedLabelSize(for: series, kind: .regular, bounds: annotationRect)
-            let rawX = plotRect.minX + (series.apex - xMin) * scaleX
+            guard let labelApex = labelApex(for: series, xMin: xMin, plotWidth: plotRect.width, scaleX: scaleX)
+            else { continue }
+            let rawX = plotRect.minX + (labelApex - xMin) * scaleX
             let rawY = plotRect.maxY - (series.displayRSSI - yMin) * scaleY - 8 - labelSize.height / 2
             let clampedX = clamp(
                 rawX,
@@ -110,6 +112,25 @@ struct BandChartLayout {
             }
         }
         return placed
+    }
+
+    private static func labelApex(
+        for series: ChartSeriesData, xMin: Double, plotWidth: CGFloat, scaleX: CGFloat
+    ) -> Double? {
+        guard let secondary = series.domain.secondarySpectrumBlock else { return series.apex }
+        guard scaleX > 0 else { return nil }
+        let xMax = xMin + plotWidth / scaleX
+        // Keep one label on the primary segment if visible. In a secondary-only
+        // zoom, put the same AP label on the segment that is actually visible.
+        for block in [series.left...series.right, secondary] {
+            let left = max(xMin, Double(block.lowerBound))
+            let right = min(xMax, Double(block.upperBound))
+            if left < right {
+                let center = Double(block.lowerBound + block.upperBound) / 2
+                return min(right, max(left, center))
+            }
+        }
+        return nil
     }
 
     static func estimatedLabelRect(for label: LabelPlacement) -> CGRect {
@@ -201,19 +222,29 @@ struct BandChartLayout {
         var bestDist: CGFloat = radius
 
         for s in series {
-            let leftX = geometry.dataToPoint(x: Double(s.left), y: geometry.yMin).x
-            let rightX = geometry.dataToPoint(x: Double(s.right), y: geometry.yMin).x
-            if location.x < leftX - radius || location.x > rightX + radius { continue }
-
-            for pt in s.displayCurvePoints {
-                let screenPt = geometry.dataToPoint(x: pt.x, y: pt.y)
-                let dx = screenPt.x - location.x
-                let dy = screenPt.y - location.y
-                let dist = sqrt(dx * dx + dy * dy)
-                if dist < bestDist {
-                    bestDist = dist
-                    best = (s, screenPt)
+            let secondary = s.domain.secondarySpectrumBlock
+            let primaryDistance = secondary == nil ? radius : 0
+            func consider(left: Int, right: Int, points: () -> [(x: Double, y: Double)], xSlop: CGFloat) {
+                let leftX = geometry.dataToPoint(x: Double(left), y: geometry.yMin).x
+                let rightX = geometry.dataToPoint(x: Double(right), y: geometry.yMin).x
+                guard location.x >= leftX - xSlop, location.x <= rightX + xSlop else { return }
+                for pt in points() {
+                    let screenPt = geometry.dataToPoint(x: pt.x, y: pt.y)
+                    if secondary != nil, !geometry.chartRect.contains(screenPt) { continue }
+                    let dx = screenPt.x - location.x
+                    let dy = screenPt.y - location.y
+                    let dist = sqrt(dx * dx + dy * dy)
+                    if dist < bestDist {
+                        bestDist = dist
+                        best = (s, screenPt)
+                    }
                 }
+            }
+            consider(left: s.left, right: s.right, points: { s.displayCurvePoints }, xSlop: primaryDistance)
+            if let secondary {
+                consider(
+                    left: secondary.lowerBound, right: secondary.upperBound,
+                    points: { s.secondaryDisplayCurvePoints }, xSlop: 0)
             }
         }
         return best

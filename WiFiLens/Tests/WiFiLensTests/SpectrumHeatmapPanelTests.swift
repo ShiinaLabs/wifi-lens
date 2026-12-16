@@ -85,6 +85,12 @@ import Testing
         #expect(SpectrumHeatmapPanel.timeAxisLabels.isEmpty)
     }
 
+    @Test func onlyTheTopRSSILabelCanMoveRightToFitItsText() {
+        #expect(SpectrumHeatmapPanel.rssiLabelTrailingX(plotMinX: 38, topmostLabelWidth: nil) == 34)
+        #expect(SpectrumHeatmapPanel.rssiLabelTrailingX(plotMinX: 38, topmostLabelWidth: 24) == 34)
+        #expect(SpectrumHeatmapPanel.rssiLabelTrailingX(plotMinX: 38, topmostLabelWidth: 38) == 42)
+    }
+
     @Test func panelUsesDenserHorizontalSamplingForWiderBands() {
         #expect(SpectrumHeatmapPanel.rasterResolution(for: .band24GHz) == .standard)
         #expect(SpectrumHeatmapPanel.rasterResolution(for: .band5GHz) == .wideBand)

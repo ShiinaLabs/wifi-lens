@@ -409,6 +409,51 @@ import Testing
         #expect(hit?.0.id == "hit")
     }
 
+    private func makeDisjointSeries() throws -> ChartSeriesData {
+        let network = WiFiNetwork(
+            ssid: "Split BSS", bssid: "AA:BB:CC:DD:EE:88", rssi: -50,
+            channel: WiFiChannel(band: .band5GHz, channelNumber: 36, channelWidthMHz: 160),
+            ieData: Data([192, 5, 1, 42, 106, 255, 255]))
+        return try #require(ChannelSeriesDataBuilder.toSeriesData([network], colorHasher: SSIDColorHasher()).first)
+    }
+
+    @Test func bothSegmentsHitTheSameAPAndTheGapIsNotSelectable() throws {
+        let series = try makeDisjointSeries()
+        func geometry(_ xMin: Double, _ xMax: Double) -> ChartGeometry {
+            ChartGeometry(
+                chartRect: CGRect(x: 0, y: 0, width: 640, height: 180),
+                xMin: xMin, xMax: xMax, yMin: -100, yMax: -30)
+        }
+        func hit(x: Double, y: Double, geo: ChartGeometry) -> String? {
+            BandChartLayout.nearestSeries(
+                at: geo.dataToPoint(x: x, y: y), in: [series], geometry: geo, radius: 14)?.0.id
+        }
+
+        let full = geometry(1, 165)
+        #expect(hit(x: 42, y: -50, geo: full) == series.id)
+        #expect(hit(x: 106, y: -50, geo: full) == series.id)
+        #expect(hit(x: 51, y: -98, geo: full) == nil)
+        #expect(hit(x: 77, y: -98, geo: full) == nil)
+        #expect(hit(x: 106, y: -50, geo: geometry(98, 115)) == series.id)
+    }
+
+    @Test func zoomMovesTheOneAPLabelToTheVisibleSegmentAndNotIntoTheGap() throws {
+        let series = try makeDisjointSeries()
+        let plot = CGRect(x: 38, y: 12, width: 640, height: 170)
+        func labels(xMin: Double, xMax: Double) -> [BandChartLayout.LabelPlacement] {
+            BandChartLayout.placeLabels(
+                seriesData: [series], plotRect: plot, annotationRect: plot,
+                xMin: xMin, scaleX: plot.width / (xMax - xMin), scaleY: 2,
+                yMin: -100, selectedNetworkID: series.id)
+        }
+        let both = labels(xMin: 1, xMax: 165)
+        let secondaryOnly = labels(xMin: 98, xMax: 114)
+        #expect(both.count == 1 && both.first?.series.id == series.id)
+        #expect(secondaryOnly.count == 1 && secondaryOnly.first?.series.id == series.id)
+        #expect(secondaryOnly.first?.x == plot.midX)
+        #expect(labels(xMin: 56, xMax: 94).isEmpty)
+    }
+
     // MARK: - AP Count Limit
 
     @Test func visibleSeriesDataLimitsToMax() {

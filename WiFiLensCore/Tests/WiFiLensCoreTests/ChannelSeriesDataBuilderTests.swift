@@ -79,25 +79,67 @@ struct ChannelSeriesDataBuilderTests {
         #expect(belowHeat?.rightX == belowSeries.map { Double($0.right) })
     }
 
-    @Test func seriesLabelsVHT80Plus80WithoutInventingContiguousGeometry() {
+    @Test(arguments: [36, 100])
+    func oneSeriesAndTheHeatmapUseTheSameTwo80Plus80Blocks(primaryChannel: Int) throws {
         let network = WiFiNetwork(
             ssid: "VHT80Plus80",
             bssid: "AA:BB:CC:DD:EE:88",
             rssi: -50,
-            channel: WiFiChannel(band: .band5GHz, channelNumber: 36, channelWidthMHz: 80),
+            // CoreWLAN can report a scalar 160 for this non-contiguous BSS.
+            channel: WiFiChannel(band: .band5GHz, channelNumber: primaryChannel, channelWidthMHz: 160),
             ieData: Data([192, 5, 3, 42, 106, 0, 0])
+        ).preparingInformationElements()
+
+        let series = ChannelSeriesDataBuilder.toSeriesData([network], colorHasher: SSIDColorHasher())
+        let item = try #require(series.first)
+        let other = try #require(item.domain.secondarySpectrumBlock)
+        let selectedBlock = item.left...item.right
+        #expect(series.count == 1)
+        #expect(item.id == network.id)
+        #expect(item.channelWidth == "80+80")
+        #expect(selectedBlock.contains(primaryChannel))
+        #expect(!selectedBlock.contains(80) && !other.contains(80))
+
+        let upperSpans = [selectedBlock, other].sorted { $0.lowerBound < $1.lowerBound }
+        let lowerSpans = SpectrumHeatmapActivity.envelopes(for: network, band: .band5GHz).map {
+            Int($0.leftX)...Int($0.rightX)
+        }
+        #expect(upperSpans == [34...50, 98...114])
+        #expect(lowerSpans == upperSpans)
+    }
+
+    @Test(arguments: [UInt8(0), 108, 155])
+    func untrustworthy80Plus80CentersFallBackToOnlyThePrimaryBlock(secondCenter: UInt8) throws {
+        let firstCenter: UInt8 = secondCenter == 155 ? 106 : 42
+        let network = WiFiNetwork(
+            ssid: "VHT80Plus80",
+            bssid: "AA:BB:CC:DD:EE:89",
+            rssi: -50,
+            channel: WiFiChannel(band: .band5GHz, channelNumber: 36, channelWidthMHz: 160),
+            ieData: Data([192, 5, 3, firstCenter, secondCenter, 0, 0])
         )
 
-        let series = ChannelSeriesDataBuilder.toSeriesData(
-            [network],
-            colorHasher: SSIDColorHasher()
-        )
+        let item = try #require(ChannelSeriesDataBuilder.toSeriesData([network], colorHasher: SSIDColorHasher()).first)
+        #expect(item.left == 34 && item.right == 50)
+        #expect(item.domain.secondarySpectrumBlock == nil)
+        let lowerSpans = SpectrumHeatmapActivity.envelopes(for: network, band: .band5GHz).map {
+            Int($0.leftX)...Int($0.rightX)
+        }
+        #expect(lowerSpans == [34...50])
+    }
 
-        let item = series.first
-        #expect(item?.channelWidth == "80+80")
-        // Geometry stays on the existing CoreWLAN scalar width until segment
-        // centers are modeled; it must not be widened to a contiguous 160.
-        #expect(item?.left == 34)
-        #expect(item?.right == 50)
+    @Test(arguments: [80, 160])
+    func ordinaryContiguousWidthsKeepTheirExistingGeometry(width: Int) throws {
+        let vhtWidth: UInt8 = width == 80 ? 1 : 2
+        let network = WiFiNetwork(
+            ssid: "Contiguous BSS",
+            bssid: "AA:BB:CC:DD:EE:90",
+            rssi: -50,
+            channel: WiFiChannel(band: .band5GHz, channelNumber: 36, channelWidthMHz: width),
+            ieData: Data([192, 5, vhtWidth, 42, 0, 0, 0])
+        )
+        let item = try #require(ChannelSeriesDataBuilder.toSeriesData([network], colorHasher: SSIDColorHasher()).first)
+        #expect(item.left == 34 && item.right == (width == 80 ? 50 : 66))
+        #expect(item.domain.secondarySpectrumBlock == nil)
     }
 }
