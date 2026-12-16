@@ -53759,49 +53759,49 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@-Heatmap der aggregierten Wi-Fi-Aktivität, RSSI von -100 bis -30 dBm"
+            "value" : "%1$@-Heatmap der modellierten WLAN-Signalstärke, RSSI von %2$lld bis %3$lld dBm"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ aggregate Wi-Fi activity heatmap, RSSI from -100 to -30 dBm"
+            "value" : "%1$@ heatmap of modeled Wi-Fi signal strength, RSSI from %2$lld to %3$lld dBm"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mapa de calor de actividad Wi-Fi agregada de %1$@, RSSI de -100 a -30 dBm"
+            "value" : "Mapa de calor de intensidad estimada de la señal Wi-Fi en %1$@, RSSI de %2$lld a %3$lld dBm"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Carte de chaleur de l’activité Wi-Fi agrégée de %1$@, RSSI de -100 à -30 dBm"
+            "value" : "Carte de chaleur de l’intensité modélisée du signal Wi-Fi en %1$@, RSSI de %2$lld à %3$lld dBm"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ Wi-Fi アクティビティの集約ヒートマップ、RSSI は -100 ～ -30 dBm"
+            "value" : "%1$@ Wi-Fi 信号の推定強度ヒートマップ、RSSI は %2$lld ～ %3$lld dBm"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сводная тепловая карта активности Wi‑Fi в диапазоне %1$@, RSSI от −100 до −30 дБм"
+            "value" : "Тепловая карта оценённого уровня сигнала Wi-Fi в диапазоне %1$@, RSSI от %2$lld до %3$lld дБм"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ Wi-Fi 活动聚合热力图，RSSI 范围为 -100 至 -30 dBm"
+            "value" : "%1$@ Wi-Fi 信号强度估算热力图，RSSI 范围为 %2$lld 至 %3$lld dBm"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ Wi-Fi 活動彙整熱度圖，RSSI 範圍為 -100 至 -30 dBm"
+            "value" : "%1$@ Wi-Fi 訊號強度估算熱度圖，RSSI 範圍為 %2$lld 至 %3$lld dBm"
           }
         }
       }
@@ -53963,6 +53963,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "關閉放大的圖表"
+          }
+        }
+      }
+    },
+    "spectrum.accessibility.focused_heatmap_label" : {
+      "comment" : "Selected Wi-Fi signal and other scanned networks in the same band",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgewähltes WLAN-Signal in %1$@; andere erfasste Netzwerke in diesem Band sind dunkelblau. RSSI von %2$lld bis %3$lld dBm."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ selected Wi-Fi signal; other scanned networks in this band are dark blue. RSSI from %2$lld to %3$lld dBm."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Señal Wi-Fi seleccionada en %1$@; las demás redes detectadas en esta banda aparecen en azul oscuro. RSSI de %2$lld a %3$lld dBm."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal Wi-Fi sélectionné en %1$@ ; les autres réseaux détectés dans cette bande sont en bleu foncé. RSSI de %2$lld à %3$lld dBm."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ の選択した Wi-Fi 信号。同じ周波数帯で検出した他のネットワークは濃い青。RSSI は %2$lld ～ %3$lld dBm。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный сигнал Wi-Fi в диапазоне %1$@; другие обнаруженные сети в этом диапазоне показаны тёмно-синим. RSSI от %2$lld до %3$lld дБм."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 已选 Wi-Fi 信号，此频段扫描到的其他网络为深蓝色。RSSI 为 %2$lld 至 %3$lld dBm。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 所選 Wi-Fi 訊號，此頻段掃描到的其他網路以深藍色顯示。RSSI 為 %2$lld 至 %3$lld dBm。"
           }
         }
       }
@@ -54776,55 +54830,55 @@
       }
     },
     "spectrum.heatmap.legend.gradient" : {
-      "comment" : "Thermal color gradient legend",
+      "comment" : "Scale for modeled Wi-Fi signal strength",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Thermisches Farbspektrum"
+            "value" : "Modellierte WLAN-Signalstärke aus dem aktuellen Scan"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Thermal color gradient"
+            "value" : "Modeled Wi-Fi signal strength from the current scan"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gradiente térmico"
+            "value" : "Intensidad de la señal Wi-Fi estimada a partir del escaneo actual"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dégradé thermique"
+            "value" : "Intensité modélisée du signal Wi-Fi à partir du scan en cours"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "熱カラーグラデーション"
+            "value" : "現在のスキャンに基づく Wi-Fi 信号強度の推定"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тепловой градиент"
+            "value" : "Оценка уровня сигнала Wi-Fi по текущему сканированию"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "热成像颜色渐变"
+            "value" : "根据本次扫描估算的 Wi-Fi 信号强度"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "熱度漸層"
+            "value" : "依本次掃描估算的 Wi-Fi 訊號強度"
           }
         }
       }
@@ -54884,55 +54938,109 @@
       }
     },
     "spectrum.heatmap.legend.low" : {
-      "comment" : "Low end of the heatmap intensity legend",
+      "comment" : "Low end of the modeled signal strength scale",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niedrig"
+            "value" : "Geschätzte Signalstärke: schwach"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Low"
+            "value" : "Estimated strength: Low"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bajo"
+            "value" : "Intensidad estimada: baja"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faible"
+            "value" : "Intensité estimée : faible"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "低"
+            "value" : "推定強度：弱"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Низкая"
+            "value" : "Оценка сигнала: слабый"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "低"
+            "value" : "估算强度：弱"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "低"
+            "value" : "估算強度：弱"
+          }
+        }
+      }
+    },
+    "spectrum.heatmap.legend.other_networks" : {
+      "comment" : "Dark blue identifies other observed Wi-Fi networks, not RF noise",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere erfasste Netzwerke"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other scanned networks"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otras redes detectadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres réseaux détectés"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検出した他のネットワーク"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие найденные сети"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫描到的其他网络"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "掃描到的其他網路"
           }
         }
       }

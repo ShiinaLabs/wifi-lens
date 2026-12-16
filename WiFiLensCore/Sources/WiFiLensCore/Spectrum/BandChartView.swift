@@ -78,18 +78,27 @@ public struct WiFiBandChart: View {
             let sigma = halfWidth / 4.0
             let baseline = Double(Constants.rssiNoiseFloor)
             let st = strokeStyle(for: s)
+            let points = [
+                ChartPoint(x: Double(s.left), y: s.displayRSSI),
+                ChartPoint(x: Double(s.right), y: s.displayRSSI),
+            ]
+            let style = ChartSeriesStyle(
+                color: s.color, lineWidth: st.strokeWidth,
+                areaOpacity: st.areaOpacity, strokeOpacity: st.strokeOpacity,
+                interpolation: .gaussian(sigma: sigma, baseline: baseline),
+                baseline: baseline
+            )
+            guard let secondary = s.domain.secondarySpectrumBlock else {
+                return ChartSeries(id: s.id, points: points, style: style)
+            }
             return ChartSeries(
                 id: s.id,
-                points: [
-                    ChartPoint(x: Double(s.left), y: s.displayRSSI),
-                    ChartPoint(x: Double(s.right), y: s.displayRSSI),
+                points: points + [
+                    ChartPoint(x: Double(secondary.lowerBound), y: s.displayRSSI),
+                    ChartPoint(x: Double(secondary.upperBound), y: s.displayRSSI),
                 ],
-                style: ChartSeriesStyle(
-                    color: s.color, lineWidth: st.strokeWidth,
-                    areaOpacity: st.areaOpacity, strokeOpacity: st.strokeOpacity,
-                    interpolation: .gaussian(sigma: sigma, baseline: baseline),
-                    baseline: baseline
-                )
+                style: style,
+                renderer: DisjointSpectrumRenderer()
             )
         }
     }
@@ -134,10 +143,7 @@ public struct WiFiBandChart: View {
         return a
     }
 
-    private let chartStyle = ChartStyle(
-        leftAxisWidth: 38, bottomAxisHeight: 24,
-        marginTop: 6, marginRight: 8, marginBottom: 4
-    )
+    private let chartStyle = BandChartLayout.chartStyle
 
     // MARK: - Content
 
@@ -347,6 +353,24 @@ public struct WiFiBandChart: View {
                 String(localized: "spectrum.accessibility.close_expanded", comment: "Close expanded chart button"))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Draw pairs independently: a single AP/AX series, two paths and no bridge.
+private struct DisjointSpectrumRenderer: ChartSeriesRenderer {
+    func render(
+        context: inout GraphicsContext, points: [ChartPoint], geometry: ChartGeometry, style: ChartSeriesStyle
+    ) {
+        guard points.count == 4 else { return }
+        let line = LineRenderer()
+        for offset in [0, 2] {
+            let pair = [points[offset], points[offset + 1]]
+            let width = pair[1].x - pair[0].x
+            guard width > 0 else { continue }
+            var segmentStyle = style
+            segmentStyle.interpolation = .gaussian(sigma: width / 8, baseline: style.baseline ?? geometry.yMin)
+            line.render(context: &context, points: pair, geometry: geometry, style: segmentStyle)
+        }
     }
 }
 

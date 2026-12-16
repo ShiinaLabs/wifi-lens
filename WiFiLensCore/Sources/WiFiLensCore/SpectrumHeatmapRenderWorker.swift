@@ -30,43 +30,47 @@ actor SpectrumHeatmapRenderWorker {
         }
 
         try Task.checkCancellation()
-        let input = SpectrumHeatmapComputeInput(
-            envelopes: key.model.envelopes,
-            domain: key.domain,
-            rssiRange: key.rssiRange,
-            resolution: key.resolution
-        )
-
-        let backend = selectBackendIfNeeded()
+        let input = key.computeInput
         let raster: SpectrumHeatmapRaster
+        if let cachedResult, cachedResult.key.computeInput == input {
+            // A new scan can have identical geometry/RSSI. Its new display
+            // grain phase recolors the same raster instead of resubmitting it.
+            raster = cachedResult.raster
+        } else {
+            raster = try await computeRaster(input)
+        }
+
+        try Task.checkCancellation()
+        guard
+            let image = await Self.bitmapOffMainActor(
+                for: raster, focused: input.focusedCount > 0, grainPhase: key.grainPhase)
+        else {
+            throw SpectrumHeatmapMetalBackendError.invalidOutput
+        }
+
+        try Task.checkCancellation()
+        let result = SpectrumHeatmapRenderResult(key: key, raster: raster, image: image)
+        cachedResult = result
+        return result
+    }
+
+    private func computeRaster(_ input: SpectrumHeatmapComputeInput) async throws -> SpectrumHeatmapRaster {
+        let backend = selectBackendIfNeeded()
         do {
-            raster = try await Self.computeOffMainActor(using: backend, input: input)
+            return try await Self.computeOffMainActor(using: backend, input: input)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            guard backend.kind == .metal else {
-                throw error
-            }
+            guard backend.kind == .metal else { throw error }
 
             // A failed Metal submission disables it for this worker lifetime;
-            // later renders go directly to the CPU reference implementation.
-            // The request that already selected Metal must still fall back,
-            // even if another concurrent request disabled Metal first.
+            // the request that already selected Metal must still fall back.
             if !metalDisabled {
                 metalDisabled = true
                 selectedBackend = cpuBackend
             }
-            raster = try await Self.computeOffMainActor(using: cpuBackend, input: input)
+            return try await Self.computeOffMainActor(using: cpuBackend, input: input)
         }
-
-        try Task.checkCancellation()
-        guard let image = await Self.bitmapOffMainActor(for: raster) else {
-            throw SpectrumHeatmapMetalBackendError.invalidOutput
-        }
-
-        let result = SpectrumHeatmapRenderResult(key: key, raster: raster, image: image)
-        cachedResult = result
-        return result
     }
 
     func selectedBackendKind() async -> SpectrumHeatmapBackendKind {
@@ -101,10 +105,12 @@ actor SpectrumHeatmapRenderWorker {
         )
     }
 
-    private static func bitmapOffMainActor(for raster: SpectrumHeatmapRaster) async -> CGImage? {
+    private static func bitmapOffMainActor(
+        for raster: SpectrumHeatmapRaster, focused: Bool, grainPhase: UInt64?
+    ) async -> CGImage? {
         let task = Task.detached(priority: .userInitiated) {
-            SpectrumHeatmapRasterizer.cgImage(for: raster) {
-                SpectrumHeatmapColor.components(forIntensity: Double($0))
+            SpectrumHeatmapRasterizer.cgImage(for: raster, grainPhase: grainPhase) {
+                SpectrumHeatmapColor.components(forSample: Double($0), focused: focused)
             }
         }
         return await task.value

@@ -289,14 +289,26 @@ public final class ScannerViewModel {
         return signalHistory.snapshotHistory(for: bssid)
     }
 
-    /// Current-scan heatmap for a single band. It deliberately reads the full
-    /// deduplicated scan result and ignores presentation state.
-    func heatmapModel(for band: ChannelBand) -> SpectrumHeatmapModel {
-        let channels = heatmapChannels(for: band)
-        let envelopes = deduplicatedNetworks.compactMap {
-            SpectrumHeatmapActivity.envelope(for: $0, band: band)
+    /// Current-scan heatmap. Background includes the full scan, independent
+    /// of the spectrum panel's filters; focus uses its exact selected row ID.
+    func heatmapModel(for band: ChannelBand, selectedID: String? = nil) -> SpectrumHeatmapModel {
+        var focus: SpectrumHeatmapModel.Focus?
+        var envelopes: [SpectrumHeatmapEnvelope] = []
+        // Radio result order can vary even when the exact same APs were seen.
+        // Stable geometry order makes a grain-only refresh reuse the field.
+        let currentBand = deduplicatedNetworks.lazy.filter { $0.channel.band == band }
+            .map { (id: $0.id, network: $0) }
+            .sorted { $0.id < $1.id }
+        for (id, network) in currentBand {
+            let segments = SpectrumHeatmapActivity.envelopes(for: network, band: band)
+            if id == selectedID, segments.contains(where: { $0.peakRSSI > $0.baselineRSSI }) {
+                focus = .init(networkID: id, envelopes: segments)
+            } else {
+                envelopes.append(contentsOf: segments)
+            }
         }
-        return SpectrumHeatmapModel(band: band, channels: channels, envelopes: envelopes)
+        return SpectrumHeatmapModel(
+            band: band, channels: heatmapChannels(for: band), envelopes: envelopes, focus: focus)
     }
 
     /// The heatmap's X-axis channels for a band: the legal channel set from the

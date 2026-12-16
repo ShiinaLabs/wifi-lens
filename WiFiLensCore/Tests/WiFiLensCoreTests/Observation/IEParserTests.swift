@@ -373,6 +373,8 @@ struct IEParserVHTOperationTests {
         #expect(result.vhtChannelOperation == .some(.eightyPlusEightyMHz))
         #expect(result.operatingChannelWidth == .some(.eightyPlusEightyMHz))
         #expect(result.operatingChannelWidth?.label == "80+80")
+        #expect(result.vht80Plus80Centers?.0 == 42)
+        #expect(result.vht80Plus80Centers?.1 == 106)
     }
 
     @Test func channelWidth20Or40() {

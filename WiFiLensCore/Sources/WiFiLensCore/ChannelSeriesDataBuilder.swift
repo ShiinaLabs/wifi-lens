@@ -14,19 +14,10 @@ enum ChannelSeriesDataBuilder {
         for nw in networks {
             let band = nw.channel.band
             let reportedChannel = nw.channel.channelNumber
-            let widthMHz = nw.channel.channelWidthMHz
             let ie = nw.informationElements
-            // Prefer the explicit HT secondary-channel direction when it is
-            // available; CoreWLAN remains the fallback for non-HT or unknown
-            // operation data.
-            let spanDir = ie?.htChannelOperation?.spanDirection ?? nw.channel.spanDirection
-
-            let (left, right) = ChannelSpanCalculator.channelBlock(
-                primaryChannel: reportedChannel,
-                widthMHz: widthMHz,
-                band: band,
-                spanDirection: spanDir
-            )
+            guard let blocks = ChannelSpanCalculator.spectrumBlocks(for: nw.channel, operation: ie) else { continue }
+            let left = blocks.primary.lowerBound
+            let right = blocks.primary.upperBound
 
             let apex = Double(left + right) / 2.0
 
@@ -43,7 +34,7 @@ enum ChannelSeriesDataBuilder {
                 }
             }()
 
-            let domain = ChartSeriesDomainData(
+            var domain = ChartSeriesDomainData(
                 id: stableID,
                 ssid: nw.ssid ?? "n/a",
                 bssid: nw.bssid,
@@ -64,6 +55,7 @@ enum ChannelSeriesDataBuilder {
                 nss: ie?.nssSummary ?? "",
                 country: ie?.countryCode ?? ""
             )
+            domain.secondarySpectrumBlock = blocks.secondary
             let render = ChartSeriesRenderState(
                 displayRSSI: Double(nw.rssi),
                 color: colorHasher.color(for: nw.ssid, bssid: nw.bssid),

@@ -30,12 +30,16 @@ final class SpectrumHeatmapRenderCoordinator {
             return
         }
 
-        if (currentKey == key && isRendering) || result?.key == key {
-            return
-        }
+        if currentKey == key && isRendering { return }
 
         renderTask?.cancel()
         currentKey = key
+        if result?.key == key {
+            renderTask = nil
+            isRendering = false
+            return
+        }
+
         isRendering = true
 
         let worker = worker
@@ -49,7 +53,7 @@ final class SpectrumHeatmapRenderCoordinator {
             } catch is CancellationError {
                 // A newer key owns the presentation now.
             } catch {
-                guard let self, self.currentKey == key else { return }
+                guard !Task.isCancelled, let self, self.currentKey == key else { return }
                 self.isRendering = false
             }
         }

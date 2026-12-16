@@ -43,6 +43,8 @@ public struct ChartSeriesDomainData: Identifiable {
     public let mcs: String
     public let nss: String
     public let country: String
+    /// A second drawable path, not a separate AP or a second sample.
+    var secondarySpectrumBlock: ClosedRange<Int>?
 
     public init(
         id: String, ssid: String, bssid: String, channel: Int, left: Int, apex: Double, right: Int, rssi: Int,
@@ -237,10 +239,15 @@ public struct ChartSeriesData: Identifiable {
         gaussianEnvelope(peakY: displayRSSI).sampledPoints(count: 81)
     }
 
-    private func gaussianEnvelope(peakY: Double) -> GaussianEnvelope {
+    var secondaryDisplayCurvePoints: [(x: Double, y: Double)] {
+        guard let block = domain.secondarySpectrumBlock else { return [] }
+        return gaussianEnvelope(peakY: displayRSSI, block: block).sampledPoints(count: 81)
+    }
+
+    private func gaussianEnvelope(peakY: Double, block: ClosedRange<Int>? = nil) -> GaussianEnvelope {
         SpectrumEnvelopeGeometry(
-            leftX: Double(left),
-            rightX: Double(right),
+            leftX: Double(block?.lowerBound ?? left),
+            rightX: Double(block?.upperBound ?? right),
             peakRSSI: peakY,
             baselineRSSI: Double(Constants.rssiNoiseFloor)
         ).gaussian

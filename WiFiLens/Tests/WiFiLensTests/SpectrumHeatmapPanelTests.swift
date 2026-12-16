@@ -66,7 +66,7 @@ import Testing
     }
 
     @Test func currentBandAggregateAccessibilityLabelUsesRSSIContext() {
-        let label = SpectrumHeatmapPanel.aggregateAccessibilityLabel(for: .band5GHz)
+        let label = SpectrumHeatmapPanel.accessibilityLabel(for: .band5GHz, rssiRange: -100...(-20))
         let normalized =
             label
             .replacingOccurrences(of: "−", with: "-")
@@ -75,7 +75,7 @@ import Testing
         #expect(normalized.contains(ChannelBand.band5GHz.displayName))
         #expect(normalized.contains("RSSI"))
         #expect(normalized.contains("-100"))
-        #expect(normalized.contains("-30 dBm"))
+        #expect(normalized.contains("-20 dBm"))
     }
 
     @Test func axesUseSpectrumRSSIRangeAndNoTimeLabels() {
@@ -85,9 +85,26 @@ import Testing
         #expect(SpectrumHeatmapPanel.timeAxisLabels.isEmpty)
     }
 
-    @Test func panelUsesStandardRasterStorageIndependentOfDisplaySize() {
-        #expect(SpectrumHeatmapPanel.rasterResolution(for: CGSize(width: 80, height: 40)) == .standard)
-        #expect(SpectrumHeatmapPanel.rasterResolution(for: CGSize(width: 2_000, height: 1_000)) == .standard)
+    @Test func onlyTheTopRSSILabelCanMoveRightToFitItsText() {
+        #expect(SpectrumHeatmapPanel.rssiLabelTrailingX(plotMinX: 38, topmostLabelWidth: nil) == 34)
+        #expect(SpectrumHeatmapPanel.rssiLabelTrailingX(plotMinX: 38, topmostLabelWidth: 24) == 34)
+        #expect(SpectrumHeatmapPanel.rssiLabelTrailingX(plotMinX: 38, topmostLabelWidth: 38) == 42)
+    }
+
+    @Test func panelUsesDenserHorizontalSamplingForWiderBands() {
+        #expect(SpectrumHeatmapPanel.rasterResolution(for: .band24GHz) == .standard)
+        #expect(SpectrumHeatmapPanel.rasterResolution(for: .band5GHz) == .wideBand)
+        #expect(SpectrumHeatmapPanel.rasterResolution(for: .band6GHz) == .wideBand)
+    }
+
+    @Test func heatmapAndUnzoomedSpectrumUseTheSameHorizontalPlotInsets() {
+        for width in [320.0, 1_200.0] {
+            let size = CGSize(width: width, height: 240)
+            let heatmap = SpectrumHeatmapPanel.plotRect(in: size)
+            let spectrum = BandChartLayout.chartStyle.chartRect(size: size)
+            #expect(heatmap.minX == spectrum.minX)
+            #expect(heatmap.maxX == spectrum.maxX)
+        }
     }
 
     @Test(arguments: [false, true])
@@ -125,7 +142,7 @@ import Testing
     @Test func maximumHeatmapColorIsWarmAndNotWhite() {
         let maximum = SpectrumHeatmapColor.components(forIntensity: 1)
 
-        #expect(maximum.red == 1)
+        #expect(maximum.red > 0.4 && maximum.red > 3 * max(maximum.green, maximum.blue))
         #expect(maximum.green < 1)
         #expect(maximum.blue < 0.5)
     }
@@ -182,6 +199,73 @@ import Testing
         #expect(viewModel.heatmapModel(for: .band24GHz) == expected)
     }
 
+    @Test func spectrumPanelUsesTheExactSharedSelectionIncludingSameChannelAPs() {
+        let viewModel = ScannerViewModel()
+        let first = makeNetwork(bssid: "aa:bb:cc:dd:ee:01", rssi: -45)
+        let second = makeNetwork(bssid: "aa:bb:cc:dd:ee:02", rssi: -70)
+        let otherBand = makeNetwork(bssid: "aa:bb:cc:dd:ee:03", band: .band5GHz, channel: 36)
+        applyCurrentScan([first, second, otherBand], to: viewModel)
+        let panel = SpectrumPanelView(
+            viewModel: viewModel, panelID: .primary, isVendorColumnAvailable: false,
+            band: .constant(.band24GHz), chartType: .constant(.heatmap),
+            selectedNetworkID: Binding(get: { viewModel.selectedNetworkID }, set: { viewModel.selectedNetworkID = $0 }),
+            sortOrder: .constant([]), hiddenColumns: .constant([])
+        )
+
+        let all = panel.heatmapPanel.model
+        #expect(all.focus == nil)
+        #expect(all.envelopes.count == 2)
+        for network in [first, second] {
+            viewModel.selectedNetworkID = network.id
+            let focus = panel.heatmapPanel.model.focus
+            #expect(focus?.networkID == network.id)
+            #expect(focus?.envelopes.map(\.peakRSSI) == [Double(network.rssi)])
+        }
+
+        for selectedID in [otherBand.id, "not-in-scan", nil] {
+            viewModel.selectedNetworkID = selectedID
+            #expect(panel.heatmapPanel.model == all)
+        }
+    }
+
+    @Test func eightyPlusEightyFocusUsesOnlyTheAdvertisedSegments() {
+        let viewModel = ScannerViewModel()
+        let channel = WiFiChannel(band: .band5GHz, channelNumber: 36, channelWidthMHz: 80)
+        func selected(secondCenter: UInt8) -> WiFiNetwork {
+            WiFiNetwork(
+                ssid: "Test", bssid: "aa:bb:cc:dd:ee:01", rssi: -48, channel: channel,
+                ieData: Data([192, 5, 1, 42, secondCenter, 255, 255]))
+        }
+        func extents(_ network: WiFiNetwork) -> [ClosedRange<Double>] {
+            applyCurrentScan([network], to: viewModel)
+            let focus = viewModel.heatmapModel(for: .band5GHz, selectedID: network.id).focus
+            return focus?.envelopes.map { $0.leftX...$0.rightX } ?? []
+        }
+
+        #expect(extents(selected(secondCenter: 106)) == [34...50, 98...114])
+        #expect(extents(selected(secondCenter: 108)) == [34...50])
+    }
+
+    @Test func batchPhaseDoesNotDependOnSelectionOrResultOrdering() {
+        let viewModel = ScannerViewModel()
+        let first = makeNetwork(bssid: "aa:bb:cc:dd:ee:01", rssi: -45)
+        let second = makeNetwork(bssid: "aa:bb:cc:dd:ee:02", rssi: -70)
+        #expect(SpectrumHeatmapPanel.grainPhase(for: viewModel.lastObservationTimestamp) == nil)
+        let initialTime = Date(timeIntervalSince1970: 100)
+        viewModel.debugApplyNetworksForTesting([first, second], supportedBands: [.band24GHz], timestamp: initialTime)
+        let initial = viewModel.heatmapModel(for: .band24GHz)
+        let phase = SpectrumHeatmapPanel.grainPhase(for: viewModel.lastObservationTimestamp)
+        viewModel.selectedNetworkID = second.id
+        #expect(SpectrumHeatmapPanel.grainPhase(for: viewModel.lastObservationTimestamp) == phase)
+        viewModel.debugApplyNetworksForTesting([second, first], supportedBands: [.band24GHz], timestamp: initialTime)
+        #expect(SpectrumHeatmapPanel.grainPhase(for: viewModel.lastObservationTimestamp) == phase)
+        #expect(viewModel.heatmapModel(for: .band24GHz) == initial)
+        viewModel.debugApplyNetworksForTesting(
+            [second, first], supportedBands: [.band24GHz], timestamp: initialTime.addingTimeInterval(1))
+        #expect(SpectrumHeatmapPanel.grainPhase(for: viewModel.lastObservationTimestamp) != phase)
+        #expect(viewModel.heatmapModel(for: .band24GHz) == initial)
+    }
+
     @Test func malformedAndOtherBandNetworksAreSkipped() {
         let viewModel = ScannerViewModel()
         applyCurrentScan(
@@ -199,9 +283,9 @@ import Testing
         #expect(envelopes[0].rightX == 13)
     }
 
-    @Test func rejectsRSSIOutsideFixedRangeBeforeEnvelopeCreation() {
+    @Test func rejectsRSSIOutsideAcceptedRangeBeforeEnvelopeCreation() {
         let belowRange = makeNetwork(bssid: "aa:bb:cc:dd:ee:05", rssi: -101)
-        let aboveRange = makeNetwork(bssid: "aa:bb:cc:dd:ee:06", rssi: -29)
+        let aboveRange = makeNetwork(bssid: "aa:bb:cc:dd:ee:06", rssi: 1)
 
         #expect(SpectrumHeatmapActivity.envelope(for: belowRange, band: .band24GHz) == nil)
         #expect(SpectrumHeatmapActivity.envelope(for: aboveRange, band: .band24GHz) == nil)
@@ -217,13 +301,17 @@ import Testing
 
     @Test func acceptsRSSIBoundariesForEnvelopeCreation() {
         let lowerBoundary = makeNetwork(bssid: "aa:bb:cc:dd:ee:08", rssi: -100)
-        let upperBoundary = makeNetwork(bssid: "aa:bb:cc:dd:ee:09", rssi: -30)
+        let upperBoundary = makeNetwork(bssid: "aa:bb:cc:dd:ee:09", rssi: 0)
+        let strong = makeNetwork(bssid: "aa:bb:cc:dd:ee:10", rssi: -21)
 
         #expect(SpectrumHeatmapActivity.envelope(for: lowerBoundary, band: .band24GHz) != nil)
         #expect(SpectrumHeatmapActivity.envelope(for: upperBoundary, band: .band24GHz) != nil)
+        let peak = SpectrumHeatmapActivity.envelope(for: strong, band: .band24GHz)?.peakRSSI
+        #expect(peak == -21)
+        #expect(SpectrumHeatmapLayout.rssiRange(for: peak.map { [$0] } ?? []).upperBound == -20)
     }
 
-    @Test func heatmapModelAndEnvelopesExposeNoAccessPointIdentityOrTimeline() {
+    @Test func aggregateModelHasNoFocusAndEnvelopeGeometryIsAnonymous() {
         let modelFields = Set(
             Mirror(
                 reflecting: SpectrumHeatmapModel(
@@ -242,7 +330,7 @@ import Testing
                 )
             ).children.compactMap(\.label))
 
-        #expect(modelFields == ["band", "channels", "envelopes"])
-        #expect(envelopeFields == ["leftX", "rightX", "peakRSSI", "baselineRSSI"])
+        #expect(modelFields == ["band", "channels", "otherEnvelopes", "focus"])
+        #expect(envelopeFields == ["leftX", "rightX", "peakRSSI", "baselineRSSI", "controlX"])
     }
 }

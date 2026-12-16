@@ -30,16 +30,16 @@ import Testing
             rssiRange: input.rssiRange,
             resolution: input.resolution
         )
-        let expected = SpectrumHeatmapRasterizer.smooth(raw, domain: input.domain)
+        let expected = SpectrumHeatmapRasterizer.smooth(raw)
 
         #expect(actual == expected)
     }
 
     @Test func metalBufferContractsAre16ByteAligned() {
         #expect(MemoryLayout<SpectrumHeatmapMetalEnvelope>.alignment == 16)
-        #expect(MemoryLayout<SpectrumHeatmapMetalEnvelope>.stride == 16)
+        #expect(MemoryLayout<SpectrumHeatmapMetalEnvelope>.stride == 32)
         #expect(MemoryLayout<SpectrumHeatmapMetalParameters>.alignment == 16)
-        #expect(MemoryLayout<SpectrumHeatmapMetalParameters>.stride == 48)
+        #expect(MemoryLayout<SpectrumHeatmapMetalParameters>.stride == 32)
     }
 
     @Test func workerSelectsCPUWhenMetalIsUnavailable() async throws {
@@ -113,6 +113,28 @@ import Testing
         #expect(selectedKind == .cpu)
     }
 
+    @Test func changedGrainPhaseRecolorsWithoutAnotherBackendSubmission() async throws {
+        let backend = GrainFixtureBackend()
+        let worker = SpectrumHeatmapRenderWorker(factory: SpectrumHeatmapComputeBackendFactory { backend })
+        let old = makeRenderKey(channel: 6)
+        func key(phase: UInt64) -> SpectrumHeatmapRenderKey {
+            .init(
+                model: old.model, domain: old.domain, rssiRange: old.rssiRange,
+                resolution: old.resolution, grainPhase: phase)
+        }
+
+        let first = try await worker.render(key(phase: 100))
+        let repeatRender = try await worker.render(key(phase: 100))
+        let next = try await worker.render(key(phase: 200))
+        func bitmap(_ result: SpectrumHeatmapRenderResult) throws -> Data {
+            try #require(result.image.dataProvider?.data) as Data
+        }
+        #expect(try bitmap(first) == bitmap(repeatRender))
+        #expect(try bitmap(first) != bitmap(next))
+        #expect(first.raster == next.raster)
+        #expect(await backend.computeCount == 1)
+    }
+
     private func makeRenderKey(channel: Int) -> SpectrumHeatmapRenderKey {
         SpectrumHeatmapRenderKey(
             model: SpectrumHeatmapModel(
@@ -124,6 +146,18 @@ import Testing
             rssiRange: input.rssiRange,
             resolution: input.resolution
         )
+    }
+}
+
+private actor GrainFixtureBackend: SpectrumHeatmapComputeBackend {
+    nonisolated let kind: SpectrumHeatmapBackendKind = .cpu
+    private(set) var computeCount = 0
+
+    func compute(_ input: SpectrumHeatmapComputeInput) async throws -> SpectrumHeatmapRaster {
+        computeCount += 1
+        return SpectrumHeatmapRaster(
+            width: input.resolution.width, height: input.resolution.height,
+            values: Array(repeating: 0.9, count: input.resolution.storageCount))
     }
 }
 
