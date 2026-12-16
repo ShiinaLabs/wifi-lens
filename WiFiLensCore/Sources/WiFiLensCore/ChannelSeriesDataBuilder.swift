@@ -14,18 +14,10 @@ enum ChannelSeriesDataBuilder {
         for nw in networks {
             let band = nw.channel.band
             let reportedChannel = nw.channel.channelNumber
-            let widthMHz = nw.channel.channelWidthMHz
             let ie = nw.informationElements
-            // Prefer the explicit HT secondary-channel direction when it is
-            // available; CoreWLAN remains the fallback for non-HT or unknown
-            // operation data.
-            let spanDir = ie?.htChannelOperation?.spanDirection ?? nw.channel.spanDirection
-
             let (left, right) = ChannelSpanCalculator.channelBlock(
-                primaryChannel: reportedChannel,
-                widthMHz: widthMHz,
-                band: band,
-                spanDirection: spanDir
+                for: nw.channel,
+                htOperation: ie?.htChannelOperation
             )
 
             let apex = Double(left + right) / 2.0

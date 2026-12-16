@@ -31,6 +31,7 @@ pub struct IEData {
     pub supports_40_mhz: bool,
     pub ht_channel_operation: Option<i32>,
     pub vht_channel_operation: Option<i32>,
+    pub vht_80_plus_80_centers: Option<(i32, i32)>,
     pub max_mcs_index: Option<i32>,
     pub spatial_streams: Option<i32>,
     pub akm_suites: Vec<&'static str>,
@@ -100,6 +101,10 @@ fn parse_vht_operation(data: &[u8], result: &mut IEData) {
         }
         2 => Some(2),
         3 => Some(3),
+        _ => None,
+    };
+    result.vht_80_plus_80_centers = match (result.vht_channel_operation, segment_0, segment_1) {
+        (Some(3), a, b) if a > 0 && b > 0 && (a - b).abs() > 16 => Some((a, b)),
         _ => None,
     };
 }
@@ -351,6 +356,8 @@ fn encode_result(
         spatial_streams: parsed.spatial_streams.unwrap_or(-1),
         group_cipher_offset: group_cipher_range.map_or(0, |range| range.offset),
         group_cipher_length: group_cipher_range.map_or(0, |range| range.length),
+        vht_80_plus_80_center0: parsed.vht_80_plus_80_centers.map_or(0, |(a, _)| a),
+        vht_80_plus_80_center1: parsed.vht_80_plus_80_centers.map_or(0, |(_, b)| b),
     }
 }
 
@@ -372,6 +379,8 @@ pub struct WiFiLensIEParseResult {
     pub spatial_streams: i32,
     pub group_cipher_offset: usize,
     pub group_cipher_length: usize,
+    pub vht_80_plus_80_center0: i32,
+    pub vht_80_plus_80_center1: i32,
 }
 
 /// C ABI entry point for [`parse`]. All buffers are caller-owned.
@@ -529,6 +538,21 @@ mod tests {
     fn malformed_rsn_does_not_leave_partial_security_fields() {
         let parsed = parse(&ie(48, &[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0x0f, 0xac, 4]));
         assert_eq!(parsed, IEData::default());
+    }
+
+    #[test]
+    fn vht_operation_captures_only_non_contiguous_center_pairs() {
+        let modern = parse(&ie(192, &[1, 42, 106, 0, 0]));
+        let legacy = parse(&ie(192, &[3, 42, 106, 0, 0]));
+        let contiguous = parse(&ie(192, &[1, 42, 50, 0, 0]));
+        let incomplete = parse(&ie(192, &[3, 42, 0, 0, 0]));
+        let overlapping = parse(&ie(192, &[3, 42, 50, 0, 0]));
+
+        assert_eq!(modern.vht_80_plus_80_centers, Some((42, 106)));
+        assert_eq!(legacy.vht_80_plus_80_centers, Some((42, 106)));
+        assert_eq!(contiguous.vht_80_plus_80_centers, None);
+        assert_eq!(incomplete.vht_80_plus_80_centers, None);
+        assert_eq!(overlapping.vht_80_plus_80_centers, None);
     }
 
     #[test]

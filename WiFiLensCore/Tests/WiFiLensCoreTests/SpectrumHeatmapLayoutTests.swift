@@ -89,29 +89,25 @@ import Testing
         #expect(abs(roundTrip - channel) < 0.0001)
     }
 
-    @Test func channelTicksUseOnlyProvidedLegalChannels() {
-        let ticks = SpectrumHeatmapLayout.channelTicks(
-            channels: [36, 40, 44, 48, 149, 153, 157, 161, 165],
-            band: .band5GHz,
-            in: rect,
-            maximumCount: 4
-        )
+    @Test func wideHeatmapUsesTheSameUnzoomedTicksAsSpectrum() {
+        let channels = Array(1...11)
+        let wide = CGRect(x: 38, y: 12, width: 1000, height: 200)
+        let ticks = SpectrumHeatmapLayout.channelTicks(channels: channels, band: .band24GHz, in: wide)
+        let spectrum = BandChartLayout.axisTickValues(xMin: -1, xMax: 16, maxChannel: 16, axisTickStartChannel: 1)
 
-        #expect(!ticks.isEmpty)
-        #expect(ticks.map(\.channel) == [1, 56, 111, 166])
+        #expect(ticks.map(\.channel) == spectrum)
+        #expect(ticks.last?.x == wide.maxX)
     }
 
-    @Test func channelTicksAreCappedAndUseSpectrumAxisValues() {
-        let channels = [36, 40, 44, 48, 149, 153, 157, 161, 165, 169, 173, 177]
-        let ticks = SpectrumHeatmapLayout.channelTicks(
-            channels: channels,
-            band: .band5GHz,
-            in: rect,
-            maximumCount: 20
-        )
-        #expect(ticks.count <= 10)
-        #expect(ticks.first?.channel == 1)
-        #expect(ticks.last?.channel == 166)
+    @Test func narrowHeatmapAvoidsCrowdedLabelsWithoutRedistributingTicks() {
+        let channels = [36, 40, 44, 48, 149, 153, 157, 161, 165]
+        let narrow = CGRect(x: 38, y: 12, width: 270, height: 200)
+        let ticks = SpectrumHeatmapLayout.channelTicks(channels: channels, band: .band5GHz, in: narrow)
+        let spectrum = BandChartLayout.axisTickValues(xMin: 1, xMax: 170, maxChannel: 170, axisTickStartChannel: 1)
+
+        #expect(ticks.count < spectrum.count)
+        #expect(ticks.allSatisfy { spectrum.contains($0.channel) })
+        #expect(zip(ticks, ticks.dropFirst()).allSatisfy { $1.x - $0.x >= 32 })
     }
 
     @Test func fixedRSSIProjectionHasExactRoundTrips() {

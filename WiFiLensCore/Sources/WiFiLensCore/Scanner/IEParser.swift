@@ -100,6 +100,8 @@ struct IEData: Sendable {
     /// The current BSS channel operation from VHT Operation, when available.
     /// A missing value means the element was absent or malformed.
     var vhtChannelOperation: VHTChannelOperation?
+    /// Advertised center channel numbers, only for a valid non-contiguous VHT pair.
+    var vht80Plus80Centers: (Int, Int)?
 
     /// Effective operating width, with VHT Operation taking precedence when
     /// it advertises a VHT width and falling back to HT Operation for
@@ -276,21 +278,27 @@ enum IEParser {
             )
         }
         if result.flags & WIFI_LENS_IE_HAS_GROUP_CIPHER != 0 {
-            parsed.groupCipher = string(in: text, offset: result.group_cipher_offset, length: result.group_cipher_length)
+            parsed.groupCipher = string(
+                in: text, offset: result.group_cipher_offset, length: result.group_cipher_length)
         }
 
-        parsed.htChannelOperation = switch result.ht_channel_operation {
-        case 0: .twentyMHz
-        case 1: .fortyMHzAbove
-        case 2: .fortyMHzBelow
-        default: nil
-        }
-        parsed.vhtChannelOperation = switch result.vht_channel_operation {
-        case 0: .useHT
-        case 1: .eightyMHz
-        case 2: .oneSixtyMHz
-        case 3: .eightyPlusEightyMHz
-        default: nil
+        parsed.htChannelOperation =
+            switch result.ht_channel_operation {
+            case 0: .twentyMHz
+            case 1: .fortyMHzAbove
+            case 2: .fortyMHzBelow
+            default: nil
+            }
+        parsed.vhtChannelOperation =
+            switch result.vht_channel_operation {
+            case 0: .useHT
+            case 1: .eightyMHz
+            case 2: .oneSixtyMHz
+            case 3: .eightyPlusEightyMHz
+            default: nil
+            }
+        if result.vht_80_plus_80_center0 > 0, result.vht_80_plus_80_center1 > 0 {
+            parsed.vht80Plus80Centers = (Int(result.vht_80_plus_80_center0), Int(result.vht_80_plus_80_center1))
         }
         parsed.maxMCSIndex = result.max_mcs_index >= 0 ? Int(result.max_mcs_index) : nil
         parsed.spatialStreams = result.spatial_streams >= 0 ? Int(result.spatial_streams) : nil

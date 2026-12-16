@@ -1,31 +1,20 @@
 import Foundation
 
-struct SpectrumHeatmapFieldParameters: Equatable, Sendable {
-    static let current = SpectrumHeatmapFieldParameters(
-        verticalDecayTauDB: 10.0,
-        verticalBodyFloor: 0.12,
-        edgeFadeDB: 3.0,
-        normalizationDivisor: 4.0
-    )
-
-    let verticalDecayTauDB: Double
-    let verticalBodyFloor: Double
-    let edgeFadeDB: Double
-    let normalizationDivisor: Double
-}
-
 struct SpectrumHeatmapComputeInput: Equatable, Sendable {
     let envelopes: [SpectrumHeatmapEnvelope]
     let domain: SpectrumHeatmapChannelDomain
     let rssiRange: ClosedRange<Double>
     let resolution: SpectrumHeatmapResolution
+    /// Focus segments occupy the prefix. Zero means all envelopes use the primary ramp.
+    var focusedCount: Int = 0
 
     var isValid: Bool {
         resolution.storageCount > 0
             && domain.span > 0
             && rssiRange.lowerBound.isFinite
             && rssiRange.upperBound.isFinite
-            && rssiRange.lowerBound <= rssiRange.upperBound
+            && rssiRange.lowerBound < rssiRange.upperBound
+            && (0...envelopes.count).contains(focusedCount)
     }
 }
 
@@ -75,14 +64,15 @@ struct CPUHeatmapComputeBackend: SpectrumHeatmapComputeBackend, Sendable {
             envelopes: input.envelopes,
             domain: input.domain,
             rssiRange: input.rssiRange,
-            resolution: input.resolution
+            resolution: input.resolution, focusedCount: input.focusedCount
         )
-        return SpectrumHeatmapRasterizer.smooth(raw, domain: input.domain)
+        return SpectrumHeatmapRasterizer.smooth(raw)
     }
 }
 
 struct SpectrumHeatmapMetalEnvelope: Equatable, Sendable {
     var geometry: SIMD4<Float>
+    var controlAndPadding: SIMD4<Float>
 
     init(envelope: SpectrumHeatmapEnvelope) {
         geometry = SIMD4(
@@ -91,16 +81,15 @@ struct SpectrumHeatmapMetalEnvelope: Equatable, Sendable {
             Float(envelope.peakRSSI),
             Float(envelope.baselineRSSI)
         )
+        controlAndPadding = SIMD4(Float(envelope.resolvedControlX), 0, 0, 0)
     }
 }
 
 struct SpectrumHeatmapMetalParameters: Equatable, Sendable {
     var domainAndRSSI: SIMD4<Float>
     var raster: SIMD4<UInt32>
-    var field: SIMD4<Float>
 
     init(input: SpectrumHeatmapComputeInput) {
-        let parameters = SpectrumHeatmapFieldParameters.current
         domainAndRSSI = SIMD4(
             Float(input.domain.minChannelCoordinate),
             Float(input.domain.maxChannelCoordinate),
@@ -111,13 +100,7 @@ struct SpectrumHeatmapMetalParameters: Equatable, Sendable {
             UInt32(clamping: input.resolution.width),
             UInt32(clamping: input.resolution.height),
             UInt32(clamping: input.envelopes.count),
-            0
-        )
-        field = SIMD4(
-            Float(parameters.verticalDecayTauDB),
-            Float(parameters.verticalBodyFloor),
-            Float(parameters.edgeFadeDB),
-            Float(parameters.normalizationDivisor)
+            UInt32(clamping: input.focusedCount)
         )
     }
 }

@@ -149,6 +149,8 @@ typedef struct {
     int32_t spatial_streams;
     size_t group_cipher_offset;
     size_t group_cipher_length;
+    int32_t vht_80_plus_80_center0;
+    int32_t vht_80_plus_80_center1;
 } WiFiLensIEParseResult;
 
 typedef struct {

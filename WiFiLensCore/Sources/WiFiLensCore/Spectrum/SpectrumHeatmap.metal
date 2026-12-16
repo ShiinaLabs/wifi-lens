@@ -2,14 +2,17 @@
 
 using namespace metal;
 
+// Mirrors SpectrumHeatmapRaster.blueCeiling.
+constant float heatmapBlueCeiling = 0.10f;
+
 struct HeatmapEnvelope {
     float4 geometry;
+    float4 controlAndPadding;
 };
 
 struct HeatmapParameters {
     float4 domainAndRSSI;
     uint4 raster;
-    float4 field;
 };
 
 inline float heatmapSmoothstep(float value) {
@@ -63,43 +66,58 @@ kernel void heatmapFieldKernel(
     }
 
     float x = minX + ((float(position.x) + 0.5f) / float(width)) * span;
-    float rssi = rssiMin + ((float(height) - (float(position.y) + 0.5f)) / float(height)) * rssiSpan;
-    float density = 0.0f;
+    float rssi = rssiMin + (1.0f - (float(position.y) + 0.5f) / float(height)) * rssiSpan;
+    float primary = 0.0f;
+    float background = 0.0f;
     uint envelopeCount = parameters.raster.z;
-    float decayTau = parameters.field.x;
-    float bodyFloor = parameters.field.y;
-    float edgeFade = parameters.field.z;
+    uint focusedCount = parameters.raster.w;
+    float halfColumnWidth = span / (2.0f * float(width));
 
     for (uint envelopeIndex = 0; envelopeIndex < envelopeCount; ++envelopeIndex) {
         float4 geometry = envelopes[envelopeIndex].geometry;
-        if (x < geometry.x || x > geometry.y) {
+        bool isPrimary = focusedCount == 0 || envelopeIndex < focusedCount;
+        float inset = focusedCount > 0 && isPrimary ? halfColumnWidth : 0.0f;
+        if (x < geometry.x + inset || x > geometry.y - inset) {
+            continue;
+        }
+        if (rssi < geometry.w) {
             continue;
         }
 
         float curve = gaussianValue(x, geometry);
-        float amplitude = max(0.0f, geometry.z - geometry.w);
-        if (amplitude <= 0.0f) {
+        float envelopeHeight = curve - geometry.w;
+        float amplitude = geometry.z - geometry.w;
+        if (envelopeHeight <= 0.0f || amplitude <= 0.0f) {
             continue;
         }
-
-        float horizontalSupport = clamp((curve - geometry.w) / amplitude, 0.0f, 1.0f);
-        if (horizontalSupport <= 0.0f) {
-            continue;
-        }
-
         float depth = curve - rssi;
-        if (depth >= 0.0f) {
-            float decay = exp(-depth / decayTau);
-            float profile = bodyFloor + (1.0f - bodyFloor) * decay;
-            density += horizontalSupport * profile;
-        } else if (depth >= -edgeFade) {
-            float edge = (depth + edgeFade) / edgeFade;
-            density += horizontalSupport * heatmapSmoothstep(edge);
+        float edgeFade = min(1.35f, envelopeHeight * 0.45f);
+        if (depth <= -edgeFade) {
+            continue;
+        }
+
+        float tail = heatmapSmoothstep(envelopeHeight / 0.8f);
+        float coverage = tail * heatmapSmoothstep((depth + edgeFade) / (2.2f * edgeFade));
+        float profile = min(1.0f, envelopeHeight / amplitude);
+        float transverse = sqrt(profile);
+        float strength = 0.36f + 0.64f * heatmapSmoothstep((geometry.z + 94.0f) / 44.0f);
+        if (isPrimary) {
+            float body = 0.31f + 0.69f * (1.0f - exp(-max(0.0f, depth) / 15.0f));
+            float halfWidth = (geometry.y - geometry.x) * 0.5f;
+            float center = (geometry.x + geometry.y) * 0.5f;
+            float controlX = envelopes[envelopeIndex].controlAndPadding.x;
+            float controlOffset = min(1.0f, abs(controlX - center) / halfWidth);
+            float controlDistance = heatmapSmoothstep(abs(x - controlX) / halfWidth);
+            float controlWeight = 1.0f - 0.18f * controlOffset * controlDistance;
+            float inside = 0.72f * heatmapSmoothstep((depth - 6.0f) / 10.0f);
+            float lateral = transverse + (1.0f - transverse) * inside;
+            primary = max(primary, coverage * lateral * strength * body * controlWeight);
+        } else {
+            float intensity = (0.30f + 0.70f * transverse) * (0.55f + 0.45f * strength);
+            background = max(background, coverage * intensity);
         }
     }
-
-    float normalized = sqrt(clamp(density / parameters.field.w, 0.0f, 1.0f));
-    output[index] = clamp(normalized, 0.0f, 1.0f);
+    output[index] = primary > background * heatmapBlueCeiling ? primary : -background;
 }
 
 kernel void heatmapSmoothKernel(
@@ -113,16 +131,33 @@ kernel void heatmapSmoothKernel(
         return;
     }
 
+    uint index = position.y * width + position.x;
+    float center = input[index];
+    if (center == 0.0f) {
+        output[index] = 0.0f;
+        return;
+    }
+    bool isCoolFront = center > 0.0f && center <= heatmapBlueCeiling;
     float sum = 0.0f;
     float count = 0.0f;
     int centerX = int(position.x);
     int centerY = int(position.y);
     for (int sampleY = max(0, centerY - 1); sampleY <= min(int(height) - 1, centerY + 1); ++sampleY) {
-        for (int sampleX = max(0, centerX - 2); sampleX <= min(int(width) - 1, centerX + 2); ++sampleX) {
-            sum += input[uint(sampleY) * width + uint(sampleX)];
-            count += 1.0f;
+        for (int sampleX = max(0, centerX - 1); sampleX <= min(int(width) - 1, centerX + 1); ++sampleX) {
+            float weight = (sampleX == centerX ? 2.0f : 1.0f) * (sampleY == centerY ? 2.0f : 1.0f);
+            float sample = input[uint(sampleY) * width + uint(sampleX)];
+            float contribution = 0.0f;
+            if (center < 0.0f) {
+                contribution = sample <= 0.0f ? sample : -min(1.0f, sample / heatmapBlueCeiling);
+            } else if (sample >= 0.0f) {
+                contribution = isCoolFront ? min(sample, heatmapBlueCeiling) : sample;
+            } else if (isCoolFront) {
+                contribution = -sample * heatmapBlueCeiling;
+            }
+            sum += contribution * weight;
+            count += weight;
         }
     }
 
-    output[position.y * width + position.x] = clamp(sum / max(count, 1.0f), 0.0f, 1.0f);
+    output[index] = clamp(sum / max(count, 1.0f), -1.0f, 1.0f);
 }

@@ -134,10 +134,7 @@ public struct WiFiBandChart: View {
         return a
     }
 
-    private let chartStyle = ChartStyle(
-        leftAxisWidth: 38, bottomAxisHeight: 24,
-        marginTop: 6, marginRight: 8, marginBottom: 4
-    )
+    private let chartStyle = BandChartLayout.chartStyle
 
     // MARK: - Content
 

@@ -1,8 +1,8 @@
 import CoreGraphics
 
 /// The same channel-coordinate domain used by `WiFiBandChart` and ChartLens.
-/// Regulatory channel lists are used for labels and scanner input, but never
-/// to compress or clip the numeric chart coordinate space.
+/// Regulatory channel lists do not compress or clip the numeric chart coordinates;
+/// both chart types label the same unzoomed coordinate ticks.
 struct SpectrumHeatmapChannelDomain: Hashable, Sendable {
     let minChannelCoordinate: Double
     let maxChannelCoordinate: Double
@@ -16,7 +16,7 @@ struct SpectrumHeatmapChannelDomain: Hashable, Sendable {
 }
 
 enum SpectrumHeatmapLayout {
-    static let fixedRSSIRange = (-100.0)...(-30.0)
+    private static let emptyUpperRSSI = -30.0
 
     static func channelDomain(channels: [Int], band: ChannelBand) -> SpectrumHeatmapChannelDomain? {
         guard !channels.isEmpty else { return nil }
@@ -68,8 +68,8 @@ enum SpectrumHeatmapLayout {
     /// Matches `BandChartViewModel`'s rounded upper Y bound for the strongest
     /// currently displayed spectrum series.
     static func rssiRange(for peakRSSIs: [Double]) -> ClosedRange<Double> {
-        let lower = fixedRSSIRange.lowerBound
-        let strongest = peakRSSIs.max() ?? fixedRSSIRange.upperBound
+        let lower = Double(Constants.rssiNoiseFloor)
+        let strongest = peakRSSIs.max() ?? emptyUpperRSSI
         let roundedUpper = min(0, ceil(strongest / 10.0) * 10.0)
         return lower...max(lower + 10, roundedUpper)
     }
@@ -78,22 +78,21 @@ enum SpectrumHeatmapLayout {
         channels: [Int],
         band: ChannelBand,
         in rect: CGRect,
-        maximumCount: Int = 10
+        minimumSpacing: CGFloat = 32
     ) -> [(channel: Int, x: CGFloat)] {
         guard let domain = channelDomain(channels: channels, band: band) else { return [] }
-        let xMin = domain.minChannelCoordinate
-        let xMax = domain.maxChannelCoordinate
-        let desiredTicks = max(1, min(band.maxChannel - Int(xMin), 15))
-        let step = max(1, Int((xMax - xMin) / Double(desiredTicks)))
-        let values = Array(stride(from: Int(xMin), through: Int(xMax), by: step))
-            .filter { $0 >= 1 }
-        let count = min(10, max(0, maximumCount), values.count)
-        let indexes = (0..<count).map { offset in
-            Int((Double(offset) * Double(values.count - 1) / Double(max(1, count - 1))).rounded())
-        }
-        return indexes.compactMap { index in
-            let channel = values[index]
-            guard let x = xPosition(forChannelCoordinate: Double(channel), domain: domain, in: rect) else { return nil }
+        let ticks = BandChartLayout.axisTickValues(
+            xMin: domain.minChannelCoordinate,
+            xMax: domain.maxChannelCoordinate,
+            maxChannel: band.maxChannel,
+            axisTickStartChannel: 1
+        )
+        var previousX = -CGFloat.greatestFiniteMagnitude
+        return ticks.compactMap { channel in
+            guard let x = xPosition(forChannelCoordinate: Double(channel), domain: domain, in: rect),
+                x - previousX >= minimumSpacing
+            else { return nil }
+            previousX = x
             return (channel: channel, x: x)
         }
     }

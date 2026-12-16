@@ -70,6 +70,13 @@ struct ChannelSeriesDataBuilderTests {
         #expect(aboveSeries?.right == 12)
         #expect(belowSeries?.left == 5)
         #expect(belowSeries?.right == 13)
+
+        let aboveHeat = SpectrumHeatmapActivity.envelope(for: above, band: .band24GHz)
+        let belowHeat = SpectrumHeatmapActivity.envelope(for: below, band: .band24GHz)
+        #expect(aboveHeat?.leftX == aboveSeries.map { Double($0.left) })
+        #expect(aboveHeat?.rightX == aboveSeries.map { Double($0.right) })
+        #expect(belowHeat?.leftX == belowSeries.map { Double($0.left) })
+        #expect(belowHeat?.rightX == belowSeries.map { Double($0.right) })
     }
 
     @Test func seriesLabelsVHT80Plus80WithoutInventingContiguousGeometry() {

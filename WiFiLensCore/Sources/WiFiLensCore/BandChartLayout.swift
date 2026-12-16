@@ -2,6 +2,13 @@ import ChartLens
 import Foundation
 
 struct BandChartLayout {
+    static var chartStyle: ChartStyle {
+        ChartStyle(
+            leftAxisWidth: 38, bottomAxisHeight: 24,
+            marginTop: 6, marginRight: 8, marginBottom: 4
+        )
+    }
+
     struct LabelPlacement {
         enum Kind {
             case regular

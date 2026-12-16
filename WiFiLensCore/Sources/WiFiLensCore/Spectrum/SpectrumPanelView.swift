@@ -131,8 +131,8 @@ struct SpectrumPanelView: View {
         )
     }
 
-    private var heatmapPanel: SpectrumHeatmapPanel {
-        SpectrumHeatmapPanel(viewModel: viewModel, band: band)
+    var heatmapPanel: SpectrumHeatmapPanel {
+        SpectrumHeatmapPanel(viewModel: viewModel, band: band, selectedNetworkID: selectedNetworkID)
     }
 
     private var spectrumBandPicker: some View {

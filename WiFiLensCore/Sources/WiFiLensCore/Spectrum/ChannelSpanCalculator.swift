@@ -8,6 +8,19 @@ public enum ChannelSpanCalculator {
         Int(wifi_lens_channel_half_span(Int64(widthMHz)))
     }
 
+    /// Resolve the live scan geometry consistently for Spectrum and its heatmap.
+    static func channelBlock(
+        for channel: WiFiChannel,
+        htOperation: HTChannelOperation?
+    ) -> (left: Int, right: Int) {
+        channelBlock(
+            primaryChannel: channel.channelNumber,
+            widthMHz: channel.channelWidthMHz,
+            band: channel.band,
+            spanDirection: htOperation?.spanDirection ?? channel.spanDirection
+        )
+    }
+
     /// Calculate the channel block for a primary channel, width, and band.
     public static func channelBlock(
         primaryChannel: Int,

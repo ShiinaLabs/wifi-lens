@@ -4,7 +4,7 @@ import Testing
 @testable import WiFiLensCore
 
 @Suite struct SpectrumHeatmapMetalBackendTests {
-    private static let tolerance = 0.02
+    private static let tolerance = 0.001
 
     private let input = SpectrumHeatmapComputeInput(
         envelopes: [
@@ -56,6 +56,22 @@ import Testing
         try await assertParity(overlappingInput, backend: backend)
     }
 
+    @Test func narrowWeakOverlapsInSixGHzMatchCPUReferenceWhenAvailable() async throws {
+        guard let backend = MetalHeatmapComputeBackend() else { return }
+
+        let narrow = SpectrumHeatmapComputeInput(
+            envelopes: [
+                SpectrumHeatmapEnvelope(leftX: 35, rightX: 39, peakRSSI: -93, baselineRSSI: -100),
+                SpectrumHeatmapEnvelope(leftX: 35, rightX: 39, peakRSSI: -50, baselineRSSI: -100),
+                SpectrumHeatmapEnvelope(leftX: 37, rightX: 41, peakRSSI: -65, baselineRSSI: -100),
+            ],
+            domain: SpectrumHeatmapChannelDomain(minChannelCoordinate: 1, maxChannelCoordinate: 233),
+            rssiRange: -100...(-40),
+            resolution: .wideBand, focusedCount: 1
+        )
+        try await assertParity(narrow, backend: backend)
+    }
+
     @Test func concurrentMetalComputationsUseIndependentBufferState() async throws {
         guard let backend = MetalHeatmapComputeBackend() else { return }
 
@@ -86,6 +102,29 @@ import Testing
         assertRaster(secondRaster, matches: secondExpected)
     }
 
+    @Test func selectedBandWithGapAndStrongerBackgroundMatchesCPU() async throws {
+        guard let backend = MetalHeatmapComputeBackend() else { return }
+        let fixture = SpectrumHeatmapComputeInput(
+            envelopes: [
+                .init(leftX: 34, rightX: 50, peakRSSI: -56, baselineRSSI: -100, controlX: 36),
+                .init(leftX: 98, rightX: 114, peakRSSI: -56, baselineRSSI: -100),
+                .init(leftX: 40, rightX: 44, peakRSSI: -32, baselineRSSI: -100),
+                .init(leftX: 62, rightX: 66, peakRSSI: -30, baselineRSSI: -100),
+            ],
+            domain: .init(minChannelCoordinate: 1, maxChannelCoordinate: 170),
+            rssiRange: -100...(-30), resolution: .wideBand, focusedCount: 2
+        )
+        try await assertParity(fixture, backend: backend)
+        let raster = try await backend.compute(fixture)
+        #expect(raster.values.contains(where: { $0 > 0.8 }))
+        #expect(raster.values.contains(where: { $0 < -0.2 }))
+        let gapWithNeighbor = Int(63.0 / 169 * Double(fixture.resolution.width))
+        let emptyGap = Int(81.0 / 169 * Double(fixture.resolution.width))
+        #expect((0..<fixture.resolution.height).contains { raster.value(x: gapWithNeighbor, y: $0) < 0 })
+        #expect((0..<fixture.resolution.height).allSatisfy { raster.value(x: gapWithNeighbor, y: $0) <= 0 })
+        #expect((0..<fixture.resolution.height).allSatisfy { raster.value(x: emptyGap, y: $0) == 0 })
+    }
+
     private func assertParity(
         _ input: SpectrumHeatmapComputeInput,
         backend: MetalHeatmapComputeBackend
@@ -101,7 +140,7 @@ import Testing
     ) {
         #expect(actual.width == expected.width)
         #expect(actual.height == expected.height)
-        #expect(actual.values.allSatisfy { $0.isFinite && (0...1).contains($0) })
+        #expect(actual.values.allSatisfy { $0.isFinite && (-1...1).contains($0) })
 
         // Float32 CPU/Metal parity uses a tolerance instead of byte equality.
         let maximumError =
