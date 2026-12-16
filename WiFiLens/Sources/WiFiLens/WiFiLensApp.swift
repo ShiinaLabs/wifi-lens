@@ -2027,12 +2027,13 @@ struct WiFiLensApp: App {
                 height: MainWindowSizing.defaultSize.height
             )
             .onChange(of: appearance) { _, newValue in
+                guard let app = NSApp else { return }
                 let target: NSAppearance?
                 switch newValue {
                 case "light": target = NSAppearance(named: .aqua)
                 case "dark": target = NSAppearance(named: .darkAqua)
                 default:
-                    let name = NSApp.effectiveAppearance.name
+                    let name = app.effectiveAppearance.name
                     target =
                         name == .darkAqua || name == .vibrantDark
                         ? NSAppearance(named: .darkAqua)
@@ -2042,7 +2043,7 @@ struct WiFiLensApp: App {
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0.4
                     ctx.allowsImplicitAnimation = true
-                    for window in NSApp.windows {
+                    for window in app.windows {
                         window.animator().appearance = target
                     }
                 }
@@ -2282,8 +2283,10 @@ struct WiFiLensApp: App {
         }
     }
 
-    private var systemColorScheme: ColorScheme {
-        let name = NSApp.effectiveAppearance.name
+    private var systemColorScheme: ColorScheme? {
+        // SwiftUI may resolve the window's appearance before AppKit has an application.
+        guard let app = NSApp else { return nil }
+        let name = app.effectiveAppearance.name
         if name == .darkAqua || name == .vibrantDark || name == .accessibilityHighContrastDarkAqua
             || name == .accessibilityHighContrastVibrantDark
         {
