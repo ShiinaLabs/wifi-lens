@@ -190,6 +190,8 @@
 		A595EE4BF00C82366595C1F7 /* BluetoothPermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E7DD25CB38FBFA354E96A7 /* BluetoothPermissionManager.swift */; };
 		A5A189A29EFF605447B51C83 /* NetworkDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5D4B90A5A5AB0FDDD58064 /* NetworkDiagnosticsView.swift */; };
 		5724DD82B95CC1011A224902 /* LANDeviceDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5724DD82B95CC1011A224901 /* LANDeviceDiscovery.swift */; };
+		5724DD82B95CC1011A224906 /* LANDiscoverySubnetEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5724DD82B95CC1011A224905 /* LANDiscoverySubnetEditor.swift */; };
+		5724DD82B95CC1011A224904 /* LANDiscoveryIPv4Field.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5724DD82B95CC1011A224903 /* LANDiscoveryIPv4Field.swift */; };
 		A5FE5B63887565D41E38E84B /* WhatsNewStateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 007DA38B6651BBD8DB28A628 /* WhatsNewStateStore.swift */; };
 		A7DED0BA8720A41165DBE682 /* SignalProcessingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE3D797244183B6335A2079F /* SignalProcessingTests.swift */; };
 		A8FC6307F19E1B9F52EF174F /* GuidanceCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22F45B87A389F1B93C2033C8 /* GuidanceCoordinator.swift */; };
@@ -623,6 +625,8 @@
 		CCA7E4F5DD293F37A39C026F /* SpectrumHeatmapMetalBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpectrumHeatmapMetalBackend.swift; sourceTree = "<group>"; };
 		CD5D4B90A5A5AB0FDDD58064 /* NetworkDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkDiagnosticsView.swift; sourceTree = "<group>"; };
 		5724DD82B95CC1011A224901 /* LANDeviceDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANDeviceDiscovery.swift; sourceTree = "<group>"; };
+		5724DD82B95CC1011A224905 /* LANDiscoverySubnetEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANDiscoverySubnetEditor.swift; sourceTree = "<group>"; };
+		5724DD82B95CC1011A224903 /* LANDiscoveryIPv4Field.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANDiscoveryIPv4Field.swift; sourceTree = "<group>"; };
 		CE0C32825C65EF60D5F72C20 /* WhatsNewSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewSheetView.swift; sourceTree = "<group>"; };
 		CE4891E4CCFF81CDEDCF6410 /* RecommendationReasonCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendationReasonCalculator.swift; sourceTree = "<group>"; };
 		CEBA3ECFED10BE85A929BC5A /* RoamingTestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoamingTestView.swift; sourceTree = "<group>"; };
@@ -967,6 +971,8 @@
 				A6525F7B28D835C2F478619B /* DiagnosticGatewayTarget.swift */,
 				CD5D4B90A5A5AB0FDDD58064 /* NetworkDiagnosticsView.swift */,
 				5724DD82B95CC1011A224901 /* LANDeviceDiscovery.swift */,
+				5724DD82B95CC1011A224905 /* LANDiscoverySubnetEditor.swift */,
+				5724DD82B95CC1011A224903 /* LANDiscoveryIPv4Field.swift */,
 			);
 			path = NetworkDiagnostics;
 			sourceTree = "<group>";
@@ -1959,6 +1965,8 @@
 				4124327E5774707292EDF764 /* DiagnosticGatewayTarget.swift in Sources */,
 				A5A189A29EFF605447B51C83 /* NetworkDiagnosticsView.swift in Sources */,
 				5724DD82B95CC1011A224902 /* LANDeviceDiscovery.swift in Sources */,
+				5724DD82B95CC1011A224906 /* LANDiscoverySubnetEditor.swift in Sources */,
+				5724DD82B95CC1011A224904 /* LANDiscoveryIPv4Field.swift in Sources */,
 				78D81FC200E07928056CD0E1 /* NetworkDiagnosticsViewModel.swift in Sources */,
 				1C42352AAFE5854E0649B9AF /* NetworkFingerprint.swift in Sources */,
 				978A91222B341B7A347E4FDD /* NetworkSnapshot.swift in Sources */,

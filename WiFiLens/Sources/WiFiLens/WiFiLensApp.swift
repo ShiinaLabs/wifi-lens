@@ -1649,10 +1649,13 @@ private final class AppRuntime {
         let databaseSummary = database?.summary
         macVendorDatabaseSummary = databaseSummary
         let observationRuntime = configuration.shellHooks.makeObservationRuntime(WiFiObservationStore.shared)
+        let supportsLANInventory = configuration.capabilities.contains(.customLANDiscovery)
+            && !EditionAppShell.isControlledDemoSession && !UITestMode.isActive
         let scannerViewModel = ScannerViewModel(
             observationRuntime: observationRuntime,
             vendorResolver: vendorResolver,
-            requiresLiveWiFiAuthorization: configuration.requiresLiveWiFiAuthorization
+            requiresLiveWiFiAuthorization: configuration.requiresLiveWiFiAuthorization,
+            supportsLANInventory: supportsLANInventory
         )
         viewModel = scannerViewModel
         roamingViewModel = configuration.shellHooks.makeRoamingViewModel(scannerViewModel)

@@ -8,7 +8,7 @@ The default MCP tools are a minimal read-only data source, not a diagnostic engi
 
 - **Transport**: MCP Streamable HTTP (`StatelessHTTPServerTransport` from `swift-mcp-server`)
 - **Encoding**: JSON‑RPC 2.0 over HTTP/1.1 `POST`, `Content‑Type: application/json`
-- **Server identity**: `WiFi Lens` v1.0.0, capabilities: `tools` with `listChanged`
+- **Server identity**: `WiFi Lens` v1.0.0; advertises `tools` without `listChanged`
 - **Startup**: The application starts and stops the listener through its MCP
   enable setting and configured port. The Wi-Fi scanner supplies snapshots;
   its scan cycles do not control listener lifetime.
@@ -18,7 +18,7 @@ The default MCP tools are a minimal read-only data source, not a diagnostic engi
 | Method | Path | Description |
 |--------|------|-------------|
 | `POST` | `/` | JSON‑RPC requests (`initialize`, `tools/list`, `tools/call`, `ping`) |
-| `GET`  | `/` | SSE stream (notifications, session ID) |
+| `GET`  | `/` | Unsupported; returns `405 Method Not Allowed` (no SSE stream) |
 
 ## Tools
 

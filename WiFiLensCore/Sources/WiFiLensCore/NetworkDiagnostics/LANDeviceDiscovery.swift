@@ -1196,10 +1196,22 @@ private final class LANDiscoveryHostnameLookup: @unchecked Sendable {
 enum LANDiscoverySSDP {
     struct Scope: Sendable {
         let onLink: LANDiscoverySubnet
-        let requested: LANDiscoverySubnet
+        let requested: [LANDiscoverySubnet]
         let own: [UInt32]
 
-        func contains(_ address: UInt32) -> Bool { onLink.hosts.contains(address) && requested.hosts.contains(address) }
+        init(onLink: LANDiscoverySubnet, requested: LANDiscoverySubnet, own: [UInt32]) {
+            self.init(onLink: onLink, requested: [requested], own: own)
+        }
+
+        init(onLink: LANDiscoverySubnet, requested: [LANDiscoverySubnet], own: [UInt32]) {
+            self.onLink = onLink
+            self.requested = requested
+            self.own = own
+        }
+
+        func contains(_ address: UInt32) -> Bool {
+            onLink.hosts.contains(address) && requested.contains { $0.hosts.contains(address) }
+        }
         func allows(_ address: UInt32) -> Bool { contains(address) && !own.contains(address) }
     }
 
@@ -1928,9 +1940,22 @@ enum LANDiscoveryWSD {
 }
 
 struct LANDiscoveryProgress: Equatable, Sendable {
+    struct AddressCheck: Equatable, Sendable {
+        let address: UInt32
+        let completed: Bool
+    }
+
     let attempted: Int
     let total: Int
     let reply: LANDiscoveryReply?
+    let check: AddressCheck?
+
+    init(attempted: Int, total: Int, reply: LANDiscoveryReply?, check: AddressCheck? = nil) {
+        self.attempted = attempted
+        self.total = total
+        self.reply = reply
+        self.check = check
+    }
 }
 
 struct LANDiscoveryScanner: Sendable {
@@ -1973,55 +1998,73 @@ struct LANDiscoveryScanner: Sendable {
         on initial: LANDiscoveryConnection,
         onProgress: @MainActor @Sendable (LANDiscoveryProgress) -> Void = { _ in }
     ) async -> Outcome {
+        await scan(addressGroups: [Array(subnet.hosts)], on: initial, onProgress: onProgress)
+    }
+
+    fileprivate func scan(
+        addressGroups: [[UInt32]],
+        on initial: LANDiscoveryConnection,
+        onProgress: @MainActor @Sendable (LANDiscoveryProgress) -> Void
+    ) async -> Outcome {
         guard !Task.isCancelled else { return .cancelled }
-        let addresses = subnet.hosts.filter { !initial.interfaceAddresses.contains($0) }
-        guard !addresses.isEmpty else { return .noEligibleAddresses }
-        await onProgress(.init(attempted: 0, total: addresses.count, reply: nil))
+        let localAddresses = Set(initial.interfaceAddresses)
+        let groups = addressGroups.map { $0.filter { !localAddresses.contains($0) } }
+        let total = groups.reduce(0) { $0 + $1.count }
+        guard total > 0 else { return .noEligibleAddresses }
+        await onProgress(.init(attempted: 0, total: total, reply: nil))
         var replies: [UInt32] = []
         var completed = 0
         var attempted = 0
         let batchSize = 24
-        for start in stride(from: 0, to: addresses.count, by: batchSize) {
-            guard !Task.isCancelled else { return .cancelled }
-            let current = await connection()
-            guard !Task.isCancelled else { return .cancelled }
-            guard current == initial else { return .networkChanged }
+        // Drain every group before moving to the next entered subnet.
+        for addresses in groups {
+            for start in stride(from: 0, to: addresses.count, by: batchSize) {
+                guard !Task.isCancelled else { return .cancelled }
+                let current = await connection()
+                guard !Task.isCancelled else { return .cancelled }
+                guard current == initial else { return .networkChanged }
 
-            let end = min(start + batchSize, addresses.count)
-            await withTaskGroup(of: (UInt32, GatewayPingSample).self) { group in
-                for value in addresses[start..<end] {
-                    group.addTask {
-                        guard !Task.isCancelled else { return (value, GatewayPingSample(outcome: .cancelled)) }
-                        let target = DiagnosticGatewayTarget(
-                            interfaceName: initial.route.interfaceName,
-                            interfaceIndex: initial.route.interfaceIndex,
-                            address: LANDiscoverySubnet.string(value)
-                        )
-                        return (value, await probe(target))
+                let end = min(start + batchSize, addresses.count)
+                await withTaskGroup(of: (UInt32, GatewayPingSample).self) { group in
+                    for value in addresses[start..<end] {
+                        group.addTask {
+                            guard !Task.isCancelled else { return (value, GatewayPingSample(outcome: .cancelled)) }
+                            let target = DiagnosticGatewayTarget(
+                                interfaceName: initial.route.interfaceName,
+                                interfaceIndex: initial.route.interfaceIndex,
+                                address: LANDiscoverySubnet.string(value)
+                            )
+                            return (value, await probe(target))
+                        }
                     }
-                }
-                for await (value, result) in group {
-                    guard !Task.isCancelled else {
-                        group.cancelAll()
-                        break
+                    for await (value, result) in group {
+                        guard !Task.isCancelled else {
+                            group.cancelAll()
+                            break
+                        }
+                        attempted += 1
+                        let reply: LANDiscoveryReply?
+                        let didComplete: Bool
+                        switch result.outcome {
+                        case .replied(let milliseconds):
+                            replies.append(value)
+                            completed += 1
+                            didComplete = true
+                            reply = LANDiscoveryReply(
+                                address: LANDiscoverySubnet.string(value), latency: milliseconds,
+                                replyTTL: initial.subnet?.hosts.contains(value) == true ? result.replyTTL : nil
+                            )
+                        case .noReply:
+                            completed += 1
+                            didComplete = true
+                            reply = nil
+                        case .localTimeout, .executionFailed, .notTested, .cancelled:
+                            didComplete = false
+                            reply = nil
+                        }
+                        await onProgress(.init(attempted: attempted, total: total, reply: reply,
+                            check: .init(address: value, completed: didComplete)))
                     }
-                    attempted += 1
-                    let reply: LANDiscoveryReply?
-                    switch result.outcome {
-                    case .replied(let milliseconds):
-                        replies.append(value)
-                        completed += 1
-                        reply = LANDiscoveryReply(
-                            address: LANDiscoverySubnet.string(value), latency: milliseconds,
-                            replyTTL: initial.subnet?.hosts.contains(value) == true ? result.replyTTL : nil
-                        )
-                    case .noReply:
-                        completed += 1
-                        reply = nil
-                    case .localTimeout, .executionFailed, .notTested, .cancelled:
-                        reply = nil
-                    }
-                    await onProgress(.init(attempted: attempted, total: addresses.count, reply: reply))
                 }
             }
         }
@@ -2032,7 +2075,7 @@ struct LANDiscoveryScanner: Sendable {
         guard completed > 0 else { return .unavailable }
         return .completed(
             replies: replies.sorted().map(LANDiscoverySubnet.string),
-            incomplete: completed != addresses.count
+            incomplete: completed != total
         )
     }
 }
@@ -2091,6 +2134,23 @@ final class LANDiscoverySession {
     var identifying = false
     var attempted = 0
     var total = 0
+    var rangeProgress: [LANDiscoveryRangeProgress] = []
+
+    func recordRangeCheck(_ check: LANDiscoveryProgress.AddressCheck) {
+        for index in rangeProgress.indices {
+            rangeProgress[index].record(address: check.address, completed: check.completed)
+        }
+    }
+
+    func deviceCount(in subnet: LANDiscoverySubnet) -> Int {
+        rows.count { row in
+            !row.isOwnBonjourAddress && LANDiscoverySubnet.address(row.address).map(subnet.hosts.contains) == true
+        }
+    }
+
+    var hasPresentedRun: Bool {
+        outcome != nil || total > 0 || scannedSubnet != nil || !rangeProgress.isEmpty || !rows.isEmpty
+    }
 
     var includesOwnBonjourAddress: Bool { rows.contains(where: \.isOwnBonjourAddress) }
     var remoteRowCount: Int { rows.count - (includesOwnBonjourAddress ? 1 : 0) }
@@ -2172,7 +2232,32 @@ final class LANDiscoverySession {
 @MainActor @Observable
 public final class LANDeviceDiscoveryWindowState {
     var mode: LANDiscoveryMode = .current
-    var customInput = ""
+    var inspectorSizing = LANDiscoveryInspectorSizing()
+    var customSubnets: [LANDiscoverySubnetDraft] = [.init()]
+    private var customEditingDraft: [LANDiscoverySubnetDraft]?
+
+    var isEditingCustomSubnets: Bool { customEditingDraft != nil }
+
+    var customEditorRows: [LANDiscoverySubnetDraft] {
+        get { customEditingDraft ?? customSubnets }
+        set {
+            if customEditingDraft != nil {
+                customEditingDraft = newValue
+            } else {
+                customSubnets = newValue
+            }
+        }
+    }
+
+    func beginCustomSubnetEditing() {
+        guard mode == .custom, activeMode == nil, customSession.hasPresentedRun, customEditingDraft == nil else { return }
+        customEditingDraft = customSubnets
+    }
+
+    func cancelCustomSubnetEditing() {
+        customEditingDraft = nil
+    }
+
 
     public var toolbarSelection: SecondaryToolbarItemID {
         get { mode == .current ? .lanDiscoveryCurrent : .lanDiscoveryCustom }
@@ -2304,20 +2389,25 @@ public final class LANDeviceDiscoveryWindowState {
         runID == id && scanTask?.isCancelled == false
     }
 
-    func start(allowsCustomSubnet: Bool) {
+    func start(allowsCustomSubnet: Bool, useEditingDraft: Bool = false) {
         guard scanTask == nil, !mcpInFlight else { return }
         let scanMode = mode
-        let requested: LANDiscoverySubnet?
+        let requested: LANDiscoveryCustomPlan?
         if scanMode == .custom {
-            guard allowsCustomSubnet, let subnet = LANDiscoverySubnet(customInput) else { return }
-            requested = subnet
+            let draft = useEditingDraft ? customEditorRows : customSubnets
+            guard allowsCustomSubnet, let plan = LANDiscoveryCustomPlan.evaluate(draft).plan else { return }
+            if useEditingDraft && customEditingDraft != nil {
+                customSubnets = draft
+                customEditingDraft = nil
+            }
+            requested = plan
         } else {
             requested = nil
         }
         startRun(id: UUID(), mode: scanMode, requested: requested)
     }
 
-    private func startRun(id: UUID, mode scanMode: LANDiscoveryMode, requested: LANDiscoverySubnet?) {
+    private func startRun(id: UUID, mode scanMode: LANDiscoveryMode, requested: LANDiscoveryCustomPlan?) {
         let session = session(for: scanMode)
         session.scannedSubnet = nil
         session.outcome = nil
@@ -2328,6 +2418,7 @@ public final class LANDeviceDiscoveryWindowState {
         session.identifying = false
         session.attempted = 0
         session.total = 0
+        session.rangeProgress = []
         runID = id
         activeMode = scanMode
         let scanner = makeScanner()
@@ -2350,7 +2441,10 @@ public final class LANDeviceDiscoveryWindowState {
             }
             let connection = await scanner.connection()
             guard self?.acceptsResults(for: id) == true else { return }
-            guard let initial = connection, let subnet = requested ?? initial.subnet else {
+            guard let initial = connection,
+                let subnets = requested?.subnets ?? initial.subnet.map({ [$0] }),
+                let firstSubnet = subnets.first
+            else {
                 session?.outcome = .unavailable
                 return
             }
@@ -2358,7 +2452,13 @@ public final class LANDeviceDiscoveryWindowState {
                 session?.outcome = .unavailable
                 return
             }
-            session?.scannedSubnet = subnet.label
+            session?.scannedSubnet = subnets.count == 1 ? firstSubnet.label : nil
+            if requested != nil {
+                let own = Set(initial.interfaceAddresses)
+                session?.rangeProgress = subnets.map { subnet in
+                    LANDiscoveryRangeProgress(subnet: subnet, total: subnet.hosts.count - own.count(where: subnet.hosts.contains))
+                }
+            }
             let permission = await checkPermission()
             guard self?.acceptsResults(for: id) == true else { return }
             guard permission != .blocked else {
@@ -2368,8 +2468,7 @@ public final class LANDeviceDiscoveryWindowState {
             let authorizedConnection = await scanner.connection()
             guard self?.acceptsResults(for: id) == true else { return }
             guard authorizedConnection == initial else {
-                session?.scannedSubnet = nil
-                session?.outcome = .networkChanged
+                if let session { self?.invalidateNetwork(session) }
                 return
             }
             let scopeIsCurrent: @Sendable () async -> Bool = { [weak self, weak session] in
@@ -2386,10 +2485,11 @@ public final class LANDeviceDiscoveryWindowState {
                 }
                 return true
             }
-            let onLink = initial.subnet.flatMap { local in
-                local.contains(subnet.network) || subnet.contains(local.network) ? local : nil
+            let discoveryScope = initial.subnet.flatMap { local -> LANDiscoverySSDP.Scope? in
+                guard subnets.contains(where: { local.contains($0.network) || $0.contains(local.network) }) else { return nil }
+                return .init(onLink: local, requested: subnets, own: initial.interfaceAddresses)
             }
-            session?.identifying = onLink != nil
+            session?.identifying = discoveryScope != nil
             let record: @MainActor @Sendable (LANDiscoveryAdvertisement, LANDiscoverySource) -> Void = { [weak self, weak session] item, source in
                 guard self?.acceptsResults(for: id) == true, let session else { return }
                 let isOwnBonjourAddress = source == .bonjour
@@ -2401,8 +2501,7 @@ public final class LANDeviceDiscoveryWindowState {
                 session.correlate(affinity, interfaceName: initial.route.interfaceName)
             }
             let result = await withTaskGroup(of: Void.self, returning: LANDiscoveryScanner.Outcome.self) { group in
-                if let onLink {
-                    let scope = LANDiscoverySSDP.Scope(onLink: onLink, requested: subnet, own: initial.interfaceAddresses)
+                if let scope = discoveryScope {
                     let ownIPv6 = scanMode == .current ? initial.ownIPv6 : nil
                     group.addTask {
                         guard await scopeIsCurrent() else { return }
@@ -2459,11 +2558,18 @@ public final class LANDeviceDiscoveryWindowState {
                             scope: scope, scopeIsCurrent: scopeIsCurrent) { await record($0, .wsDiscovery) }
                     }
                 }
-                let outcome = await scanner.scan(subnet, on: initial) { [weak self, weak session] update in
+                let progress: @MainActor @Sendable (LANDiscoveryProgress) -> Void = { [weak self, weak session] update in
                     guard self?.acceptsResults(for: id) == true else { return }
                     session?.attempted = update.attempted
                     session?.total = update.total
+                    if let check = update.check, requested != nil { session?.recordRangeCheck(check) }
                     if let reply = update.reply { session?.recordPing(reply) }
+                }
+                let outcome: LANDiscoveryScanner.Outcome
+                if let requested {
+                    outcome = await scanner.scan(addressGroups: requested.addressGroups, on: initial, onProgress: progress)
+                } else {
+                    outcome = await scanner.scan(firstSubnet, on: initial, onProgress: progress)
                 }
                 switch outcome {
                 case .completed, .unavailable, .noEligibleAddresses: await group.waitForAll()
@@ -2472,11 +2578,10 @@ public final class LANDeviceDiscoveryWindowState {
                 return outcome
             }
             guard self?.acceptsResults(for: id) == true else { return }
-            var current = onLink != nil && result != .networkChanged ? await scanner.connection() : initial
+            var current = discoveryScope != nil && result != .networkChanged ? await scanner.connection() : initial
             guard self?.acceptsResults(for: id) == true else { return }
-            if let onLink, let session, result != .networkChanged,
+            if let scope = discoveryScope, let session, result != .networkChanged,
                 current == initial, initial.route.interfaceIndex > 0 {
-                let scope = LANDiscoverySSDP.Scope(onLink: onLink, requested: subnet, own: initial.interfaceAddresses)
                 let nameAddresses = lookupHostnames == nil ? [] : session.missingHostnames(in: scope)
                 if !nameAddresses.isEmpty, let lookupHostnames {
                     let observedNames = await lookupHostnames(initial.route.interfaceIndex, nameAddresses)
@@ -2513,6 +2618,7 @@ public final class LANDeviceDiscoveryWindowState {
         session.scannedSubnet = nil
         session.attempted = 0
         session.total = 0
+        session.rangeProgress = []
         session.identifying = false
         session.outcome = .networkChanged
     }
@@ -2576,6 +2682,10 @@ public struct LANDeviceDiscoveryPage: View {
     private let allowsCustomSubnet: Bool
     @Bindable private var state: LANDeviceDiscoveryWindowState
     private let customSubnetPreview: AnyView?
+    @State private var headerHeight: CGFloat = 40
+    @State private var historyHeight: CGFloat = 0
+    @State private var showsSubnetOutcomes = false
+
     public init(
         state: LANDeviceDiscoveryWindowState,
         allowsCustomSubnet: Bool,
@@ -2588,175 +2698,323 @@ public struct LANDeviceDiscoveryPage: View {
 
     private var custom: Bool { state.mode == .custom }
     private var locked: Bool { custom && !allowsCustomSubnet }
-    private var isScanning: Bool { state.activeMode == state.mode && state.visibleSession.outcome == nil }
+    private var runOwnsMode: Bool { state.activeMode == state.mode }
+    private var isScanning: Bool { runOwnsMode && session.outcome == nil }
     private var session: LANDiscoverySession { state.visibleSession }
     private var rows: [LANDiscoveryReply] { session.rows }
+    private var hasRun: Bool { runOwnsMode || session.hasPresentedRun }
+    private var editingPreviousRun: Bool { custom && state.isEditingCustomSubnets && !runOwnsMode }
+    private var showsEditor: Bool { custom && !locked && (!hasRun || editingPreviousRun) }
+    private var canScan: Bool {
+        !custom || LANDiscoveryCustomPlan.evaluate(state.customEditorRows).plan != nil
+    }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            controls
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
-            Divider()
+        GeometryReader { geometry in
             if locked {
                 customSubnetPreview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    scopeAndCount
-                    if isScanning || session.total > 0 {
-                        progress
+                VStack(spacing: 0) {
+                    commandBar
+                    if showsEditor {
+                        let budget = LANDiscoverySubnetEditor.availableHeight(
+                            pageHeight: geometry.size.height,
+                            commandHeight: headerHeight,
+                            summaryHeight: editingPreviousRun ? historyHeight : 0,
+                            hasDevices: !rows.isEmpty
+                        )
+                        LANDiscoverySubnetEditor(drafts: $state.customEditorRows,
+                            evaluation: LANDiscoveryCustomPlan.evaluate(state.customEditorRows),
+                            availableHeight: budget)
+                            .disabled(state.activeMode != nil)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 10)
                     }
-                    if isScanning && session.identifying && session.total > 0 && session.attempted == session.total {
-                        Text("lan_discovery.identifying").font(.caption).foregroundStyle(.secondary)
+                    Divider()
+                    if editingPreviousRun && hasRun {
+                        HStack(spacing: 6) {
+                            Text("lan_discovery.previous_results").fontWeight(.semibold)
+                            Text(verbatim: "·").accessibilityHidden(true)
+                            scopeLabel
+                            Spacer(minLength: 0)
+                            if !rows.isEmpty { count }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { historyHeight = $0 }
+                        Divider()
                     }
-                    if let notice {
-                        Label(notice.title, systemImage: notice.icon)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("lan-discovery-status")
-                    }
+                    workspace
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                Divider()
-                if rows.isEmpty {
-                    emptyState
-                } else {
-                    VSplitView {
-                        results
-                            .frame(minHeight: 130, maxHeight: .infinity)
-                        deviceInspector
-                            .frame(minHeight: 77, idealHeight: 182, maxHeight: 400)
-                    }
-                    .id(state.mode)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 16) {
-                    description
-                    Spacer(minLength: 8)
-                    action
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    description
-                    action
-                }
-            }
-            if custom && !locked {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("lan_discovery.subnet_label")
-                        .font(.caption.weight(.semibold))
-                    TextField(
-                        "lan_discovery.subnet_label", text: $state.customInput,
-                        prompt: Text(verbatim: "192.168.1.0/24")
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 280)
-                    .disabled(isScanning)
-                    .onSubmit { state.start(allowsCustomSubnet: allowsCustomSubnet) }
-                    .accessibilityIdentifier("lan-discovery-subnet")
-                    if LANDiscoverySubnet(state.customInput) == nil && !state.customInput.isEmpty {
-                        Text("lan_discovery.invalid")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onChange(of: state.mode) { _, _ in showsSubnetOutcomes = false }
             }
         }
     }
 
-    private var description: some View {
-        Text("lan_discovery.description")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: 510, alignment: .leading)
+    private var commandBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                commandContext
+                Spacer(minLength: 0)
+                commandActions
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                commandContext
+                HStack {
+                    Spacer(minLength: 0)
+                    commandActions
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
     }
 
     @ViewBuilder
-    private var action: some View {
-        if !locked {
+    private var commandContext: some View {
+        if hasRun && !showsEditor {
+            HStack(spacing: 10) {
+                scopeSummary
+                    .font(.subheadline.weight(.medium))
+                if isScanning {
+                    SeparatorDot()
+                    runningProgress
+                } else if !rows.isEmpty {
+                    SeparatorDot()
+                    count
+                    if let notice {
+                        Label(notice.title, systemImage: notice.icon)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("lan-discovery-status")
+                    }
+                }
+            }
+        } else if !hasRun {
+            scopeLabel.font(.subheadline.weight(.medium))
+        }
+    }
+
+    private var commandActions: some View {
+        HStack(spacing: 8) {
+            if editingPreviousRun {
+                Button("lan_discovery.cancel_edit", action: state.cancelCustomSubnetEditing)
+                    .accessibilityIdentifier("lan-discovery-cancel-edit")
+            } else if custom && hasRun && !runOwnsMode {
+                Button("lan_discovery.edit_subnets") {
+                    showsSubnetOutcomes = false
+                    state.beginCustomSubnetEditing()
+                }
+                .disabled(state.activeMode != nil)
+                .accessibilityIdentifier("lan-discovery-edit-subnets")
+            }
             if isScanning {
                 Button("lan_discovery.cancel", action: state.cancelScan)
                     .accessibilityIdentifier("lan-discovery-cancel")
             } else {
                 Button {
-                    state.start(allowsCustomSubnet: allowsCustomSubnet)
+                    showsSubnetOutcomes = false
+                    state.start(allowsCustomSubnet: allowsCustomSubnet, useEditingDraft: true)
                 } label: {
                     Label("lan_discovery.scan", systemImage: "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(state.activeMode != nil || (custom && LANDiscoverySubnet(state.customInput) == nil))
+                .disabled(state.activeMode != nil || !canScan)
                 .accessibilityIdentifier("lan-discovery-scan")
             }
         }
+        .controlSize(.small)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var scopeAndCount: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline) {
-                scope
-                Spacer(minLength: 12)
-                count
+    @ViewBuilder
+    private var workspace: some View {
+        if rows.isEmpty {
+            emptyState
+        } else {
+            GeometryReader { geometry in
+                let layout = LANDiscoveryInspectorLayout(availableHeight: geometry.size.height)
+                let current = state.inspectorSizing.height(in: layout)
+                let hasInspector = session.selectedRow != nil && current > 0
+                VStack(spacing: 0) {
+                    results
+                        .frame(maxHeight: .infinity)
+                    if let row = session.selectedRow, hasInspector {
+                        Color.clear
+                            .frame(height: LANDiscoveryInspectorLayout.dividerHeight)
+                            .accessibilityHidden(true)
+                        deviceInspector(row)
+                            .frame(height: current)
+                            .id(row.id)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if hasInspector {
+                        LANDiscoveryInspectorResizeHandle(height: current, enabled: layout.canResize) { delta in
+                            state.inspectorSizing.resize(by: delta, in: layout)
+                        }
+                        .frame(width: geometry.size.width, height: SpectrumDividerAppearance.hitThickness)
+                        .position(x: geometry.size.width / 2,
+                            y: geometry.size.height - current - LANDiscoveryInspectorLayout.dividerHeight / 2)
+                    }
+                }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                scope
-                count
-            }
+            .id(state.mode)
         }
     }
 
     @ViewBuilder
-    private var scope: some View {
-        if let scannedSubnet = session.scannedSubnet {
-            Label {
-                Text(verbatim: scannedSubnet).monospacedDigit()
-            } icon: {
-                Image(systemName: "network")
+    private var scopeSummary: some View {
+        if custom && !session.rangeProgress.isEmpty {
+            Button {
+                showsSubnetOutcomes.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    scopeLabel
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(.borderless)
+            .help(Text("lan_discovery.subnet_results"))
+            .accessibilityHint(Text("lan_discovery.subnet_results"))
+            .accessibilityIdentifier("lan-discovery-subnet-results")
+            .popover(isPresented: $showsSubnetOutcomes, arrowEdge: .bottom) {
+                rangeResults
             }
         } else {
-            Label(
-                LocalizedStringKey(custom ? "lan_discovery.custom" : "lan_discovery.current"),
-                systemImage: "network"
-            )
+            scopeLabel
         }
+    }
+
+    private var scopeLabel: some View {
+        Label {
+            if custom && session.rangeProgress.count > 1 {
+                Text(String.localizedStringWithFormat(
+                    String(localized: "lan_discovery.scope_subnet_count"), session.rangeProgress.count))
+            } else if let subnet = session.scannedSubnet ?? session.rangeProgress.first?.subnet.label {
+                Text(verbatim: subnet).monospacedDigit()
+            } else {
+                Text(LocalizedStringKey(custom ? "lan_discovery.custom" : "lan_discovery.current"))
+            }
+        } icon: {
+            Image(systemName: "network")
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    var rangeResults: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("lan_discovery.subnet_results")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .vertical) {
+                rangeOutcomeRows
+                ScrollView { rangeOutcomeRows }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(maxHeight: 246)
+        }
+        .padding(14)
+        .frame(width: 324, alignment: .leading)
+    }
+
+    private var rangeOutcomeRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(session.rangeProgress) { range in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(verbatim: range.subnet.label)
+                        .monospacedDigit()
+                        .fontWeight(.medium)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    rangeStatus(range)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+                .font(.callout)
+                .padding(.vertical, 5)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("lan-discovery-range-outcome")
+            }
+        }
+    }
+
+    private func rangeStatus(_ range: LANDiscoveryRangeProgress) -> Text {
+        let devices = session.deviceCount(in: range.subnet)
+        let count = Text(String.localizedStringWithFormat(
+            String(localized: "lan_discovery.responding_count"), devices
+        ))
+        if session.outcome == .permissionDenied { return Text("lan_discovery.range_unavailable") }
+        if range.total == 0 { return Text("lan_discovery.no_eligible") }
+        if range.checked == range.total {
+            if range.completed == 0 && devices == 0 { return Text("lan_discovery.range_unavailable") }
+            if range.completed < range.total {
+                return Text("lan_discovery.range_partial") + Text(verbatim: " · ") + count
+            }
+            return count
+        }
+        if session.outcome == .cancelled { return Text("lan_discovery.cancelled") }
+        if session.outcome == .unavailable { return Text("lan_discovery.range_unavailable") }
+        if range.checked == 0 { return Text("lan_discovery.range_waiting") }
+        return Text(String.localizedStringWithFormat(
+            String(localized: "lan_discovery.checked_progress"), range.checked, range.total
+        ))
     }
 
     private var count: some View {
         let format = session.includesOwnBonjourAddress
             ? String(localized: "lan_discovery.other_device_count")
             : String(localized: "lan_discovery.responding_count")
-        return Text(String.localizedStringWithFormat(
-            format, session.remoteRowCount
-        ))
-        .font(.subheadline.weight(.medium))
-        .monospacedDigit()
-        .accessibilityIdentifier("lan-discovery-count")
+        return Text(String.localizedStringWithFormat(format, session.remoteRowCount))
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("lan-discovery-count")
     }
 
-    @ViewBuilder
-    private var progress: some View {
-        if session.total > 0 {
-            let detail = String.localizedStringWithFormat(
-                String(localized: "lan_discovery.checked_progress"), session.attempted, session.total
-            )
-            if isScanning {
-                ProgressView(value: Double(session.attempted), total: Double(session.total)) {
-                    Text(verbatim: detail).font(.caption)
-                }
-                .accessibilityIdentifier("lan-discovery-progress")
+    private var runningProgress: some View {
+        HStack(spacing: 6) {
+            if session.total <= 0 || (session.identifying && session.attempted == session.total) {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityHidden(true)
+                Text(LocalizedStringKey(session.total > 0 ? "lan_discovery.identifying" : "lan_discovery.preparing"))
             } else {
-                Text(verbatim: detail).font(.caption).foregroundStyle(.secondary)
+                let detail = String.localizedStringWithFormat(
+                    String(localized: "lan_discovery.checked_progress"), session.attempted, session.total
+                )
+                ProgressView(value: Double(session.attempted), total: Double(session.total))
+                    .controlSize(.small)
+                    .frame(width: 58)
+                    .accessibilityHidden(true)
+                Text(verbatim: detail).monospacedDigit()
             }
-        } else {
-            ProgressView("lan_discovery.preparing")
-                .controlSize(.small)
-                .accessibilityIdentifier("lan-discovery-progress")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("lan-discovery-progress")
+    }
+
+    private struct SeparatorDot: View {
+        var body: some View {
+            Circle()
+                .fill(.tertiary)
+                .frame(width: 3, height: 3)
+                .accessibilityHidden(true)
         }
     }
 
@@ -2808,30 +3066,26 @@ public struct LANDeviceDiscoveryPage: View {
             }
             .width(min: 73, ideal: 85)
         }
+        .alternatingRowBackgrounds(.disabled)
         .accessibilityIdentifier("lan-discovery-devices")
     }
 
-    private var deviceInspector: some View {
+    private func deviceInspector(_ row: LANDiscoveryReply) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("lan_discovery.device_details")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 9)
-            if let row = session.selectedRow {
-                ScrollView {
-                    inspectorContents(row, identity: identity(for: row))
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                Text("lan_discovery.detail_select")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                .padding(.vertical, 6)
+            ScrollView {
+                inspectorContents(row, identity: identity(for: row))
                     .padding(.horizontal, 20)
-                Spacer(minLength: 9)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.visible, axes: .vertical)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("lan-discovery-inspector")
@@ -2943,25 +3197,24 @@ public struct LANDeviceDiscoveryPage: View {
         keys.map { String(localized: String.LocalizationValue($0)) }.joined(separator: " · ")
     }
 
-    @ViewBuilder
     private var emptyState: some View {
-        if notice != nil {
-            Spacer(minLength: 0)
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: !isScanning ? "network" : "waveform.path")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(LocalizedStringKey(!isScanning ? "lan_discovery.empty_title" : "lan_discovery.waiting_title"))
-                    .font(.headline)
-                Text(LocalizedStringKey(!isScanning ? "lan_discovery.ready" : "lan_discovery.waiting_detail"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        let status = notice
+        // Match the idle workspaces in Network Self-Check and Targeted Diagnostics.
+        return VStack(spacing: 10) {
+            Image(systemName: status?.icon ?? "network")
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(.secondary.opacity(0.5))
+                .accessibilityHidden(true)
+            Text(status?.title ?? LocalizedStringKey(isScanning ? "lan_discovery.waiting_title" : "lan_discovery.empty_title"))
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
         }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(status == nil ? "lan-discovery-empty-state" : "lan-discovery-status")
     }
 
     private var notice: (title: LocalizedStringKey, icon: String)? {
@@ -2978,5 +3231,211 @@ public struct LANDeviceDiscoveryPage: View {
         case .cancelled: ("lan_discovery.cancelled", "stop.circle")
         case nil: nil
         }
+    }
+}
+
+/// Window memory grows only from explicit sizing actions, not layout or selection.
+struct LANDiscoveryInspectorSizing {
+    static let openingHeight: CGFloat = 156
+
+    private(set) var preferredHeight = Self.openingHeight
+
+    func height(in layout: LANDiscoveryInspectorLayout) -> CGFloat {
+        layout.clamped(preferredHeight)
+    }
+
+    mutating func resize(by delta: CGFloat, in layout: LANDiscoveryInspectorLayout) {
+        let current = height(in: layout)
+        let resized = layout.clamped(current + delta)
+        // At an edge, this is not a change. In particular, don't replace a
+        // larger remembered value with the temporary narrow-window clamp.
+        guard resized != current else { return }
+        preferredHeight = resized
+    }
+}
+
+/// Sizes the detail pane within the available workspace; it never grows the window.
+struct LANDiscoveryInspectorLayout {
+    static let dividerHeight = SpectrumDividerAppearance.visibleThickness
+    static let heightLimit: CGFloat = 420
+
+    let availableHeight: CGFloat
+
+    var maximum: CGFloat {
+        let usable = max(0, availableHeight - Self.dividerHeight)
+        let minimumTable = min(108, (usable / 2).rounded(.down))
+        let tableSpace = min(164, max(minimumTable, (usable / 3).rounded(.down)))
+        return min(Self.heightLimit, max(0, usable - tableSpace))
+    }
+
+    var minimum: CGFloat { min(132, maximum) }
+    var canResize: Bool { maximum - minimum > 1 }
+
+    func clamped(_ height: CGFloat) -> CGFloat {
+        min(maximum, max(minimum, height))
+    }
+}
+
+private struct LANDiscoveryInspectorResizeHandle: View {
+    let height: CGFloat
+    let enabled: Bool
+    let resize: (CGFloat) -> Void
+    @State private var highlighted = false
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(enabled && highlighted ? SpectrumDividerAppearance.highlighted : SpectrumDividerAppearance.idle)
+                .frame(height: SpectrumDividerAppearance.visibleThickness)
+                .allowsHitTesting(false)
+            LANDiscoveryInspectorResizeTarget(height: height, enabled: enabled,
+                resize: resize, highlight: { highlighted = $0 })
+        }
+    }
+}
+
+private struct LANDiscoveryInspectorResizeTarget: NSViewRepresentable {
+    let height: CGFloat
+    let enabled: Bool
+    let resize: (CGFloat) -> Void
+    let highlight: (Bool) -> Void
+
+    func makeNSView(context: Context) -> LANDiscoveryInspectorResizeControl {
+        LANDiscoveryInspectorResizeControl(frame: .zero)
+    }
+
+    func updateNSView(_ control: LANDiscoveryInspectorResizeControl, context: Context) {
+        control.isEnabled = enabled
+        control.resize = resize
+        control.highlight = highlight
+        control.setAccessibilityValue(Int(height.rounded()) as NSNumber)
+        control.window?.invalidateCursorRects(for: control)
+    }
+}
+
+/// A native, keyboard-focusable hit target for the results/inspector split.
+final class LANDiscoveryInspectorResizeControl: NSControl {
+    private var previousDragY: CGFloat?
+    private var hoverAreas: [NSTrackingArea] = []
+    private var hovered = false
+    private var focused = false
+    private var publishedHighlight = false
+    var resize: ((CGFloat) -> Void)?
+    var highlight: ((Bool) -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        focusRingType = .none
+        toolTip = String(localized: "lan_discovery.resize_details_hint")
+        setAccessibilityElement(true)
+        setAccessibilityRole(.splitter)
+        setAccessibilityOrientation(.horizontal)
+        setAccessibilityIdentifier("lan-discovery-details-divider")
+        setAccessibilityLabel(String(localized: "lan_discovery.resize_details"))
+        setAccessibilityHelp(String(localized: "lan_discovery.resize_details_hint"))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override var acceptsFirstResponder: Bool { isEnabled }
+
+    override func becomeFirstResponder() -> Bool {
+        guard isEnabled, super.becomeFirstResponder() else { return false }
+        focused = true
+        updateHighlight()
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        focused = false
+        updateHighlight()
+        return true
+    }
+
+    private var dragRects: [NSRect] {
+        // Match the spectrum hit thickness at the center. Away from the
+        // seam, leave the adjacent table and detail header buttons clickable.
+        let centralWidth = min(280, max(80, bounds.width - 320))
+        return [
+            NSRect(x: bounds.minX, y: bounds.midY - 5, width: bounds.width, height: 10),
+            NSRect(x: bounds.midX - centralWidth / 2, y: bounds.minY, width: centralWidth, height: bounds.height)
+                .intersection(bounds)
+        ]
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard isEnabled, dragRects.contains(where: { $0.contains(convert(point, from: superview)) }) else { return nil }
+        return super.hitTest(point)
+    }
+
+    override func resetCursorRects() {
+        if isEnabled {
+            for rect in dragRects { addCursorRect(rect, cursor: .resizeUpDown) }
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        hoverAreas.forEach { removeTrackingArea($0) }
+        hoverAreas = dragRects.map {
+            NSTrackingArea(rect: $0, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow],
+                owner: self, userInfo: nil)
+        }
+        hoverAreas.forEach { addTrackingArea($0) }
+    }
+
+    override func mouseEntered(with event: NSEvent) { updateHover(event) }
+    override func mouseMoved(with event: NSEvent) { updateHover(event) }
+    override func mouseExited(with event: NSEvent) { updateHover(event) }
+
+    private func updateHover(_ event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        hovered = dragRects.contains { $0.contains(point) }
+        updateHighlight()
+    }
+
+    private func updateHighlight() {
+        let newValue = isEnabled && (focused || hovered || previousDragY != nil)
+        guard newValue != publishedHighlight else { return }
+        publishedHighlight = newValue
+        highlight?(newValue)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        _ = window?.makeFirstResponder(self)
+        previousDragY = event.locationInWindow.y
+        updateHighlight()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isEnabled, let previousDragY else { return }
+        let nextY = event.locationInWindow.y
+        self.previousDragY = nextY
+        resize?(nextY - previousDragY)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        previousDragY = nil
+        updateHighlight()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.specialKey {
+        case .upArrow where isEnabled: resize?(24)
+        case .downArrow where isEnabled: resize?(-24)
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override func accessibilityPerformIncrement() -> Bool { nudge(24) }
+    override func accessibilityPerformDecrement() -> Bool { nudge(-24) }
+
+    private func nudge(_ delta: CGFloat) -> Bool {
+        guard isEnabled, let resize else { return false }
+        resize(delta)
+        return true
     }
 }

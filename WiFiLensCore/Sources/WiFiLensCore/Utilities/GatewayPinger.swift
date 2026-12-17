@@ -72,7 +72,11 @@ actor GatewayPinger {
                 do {
                     let result = try await performPing(host, config)
                     guard let response = result.responses.first else { return GatewayPingSample(outcome: .executionFailed) }
-                    guard let seconds = response.rtt else { return GatewayPingSample(outcome: .noReply) }
+                    guard let seconds = response.rtt else {
+                        // MiniFTR also returns an empty RTT for a packet it could not send.
+                        let outcome: GatewayProbeOutcome = result.statistics.sent > 0 ? .noReply : .executionFailed
+                        return GatewayPingSample(outcome: outcome)
+                    }
                     guard seconds.isFinite, seconds >= 0 else { return GatewayPingSample(outcome: .executionFailed) }
                     let ttl = response.ttl.flatMap { UInt8(exactly: $0) }.flatMap { $0 > 0 ? $0 : nil }
                     return GatewayPingSample(outcome: .replied(milliseconds: seconds * 1000), replyTTL: ttl)

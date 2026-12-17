@@ -110,6 +110,69 @@ import Testing
         MCPServer.admitHTTPRequest(HTTPRequest(method: "POST", headers: headers, body: Data(json.utf8)), port: 28461)
     }
 
+    @Test func capabilitiesAdvertiseToolsWithoutChangeNotifications() {
+        let tools = MCPServer.advertisedCapabilities.tools
+        #expect(tools != nil)
+        #expect(tools?.listChanged == nil)
+    }
+
+    @Test @MainActor func inventoryToolListSurvivesWindowRegistrationAndRemoval() async throws {
+        let server = MCPServer(supportsLANInventory: true)
+        let stub = InventoryStub()
+        let name = "scan_lan_devices"
+        let headers = ["host": "127.0.0.1:28461"]
+        let initialList = MCPServer().advertisedToolNames + [name]
+
+        #expect(server.advertisedToolNames == initialList)
+        let before = await server.dispatchToolCall(name: name, arguments: nil, httpHeaders: headers, port: 28461)
+        #expect(before.isError == true)
+        #expect((resultJSON(from: before) as? [String: Any])?["status"] as? String == "unavailable")
+
+        server.inventoryProvider = { stub.provide() }
+        #expect(server.advertisedToolNames == initialList)
+        let registered = await server.dispatchToolCall(name: name, arguments: [:], httpHeaders: headers, port: 28461)
+        #expect(registered.isError == false)
+        let run = try #require(resultJSON(from: registered) as? [String: Any])
+        #expect(run["status"] as? String == "completed")
+        #expect(run["runID"] as? String == stub.runID.uuidString)
+        #expect(stub.invocations == 1)
+
+        server.inventoryProvider = nil
+        #expect(server.advertisedToolNames == initialList)
+        let after = await server.dispatchToolCall(name: name, arguments: nil, httpHeaders: headers, port: 28461)
+        #expect(after.isError == true)
+        let missing = try #require(resultJSON(from: after) as? [String: Any])
+        #expect(missing["status"] as? String == "unavailable")
+        #expect(missing["runID"] == nil)
+        #expect(stub.invocations == 1)
+    }
+
+    @Test @MainActor func unsupportedEditionCannotDispatchInventoryWithAnInstalledProvider() async {
+        let server = MCPServer()
+        let stub = InventoryStub()
+        server.inventoryProvider = { stub.provide() }
+        let name = "scan_lan_devices"
+
+        #expect(server.advertisedToolNames == [
+            "scan_networks", "get_network_detail", "get_channel_occupancy", "get_scan_metadata",
+        ])
+        let result = await server.dispatchToolCall(
+            name: name, arguments: nil, httpHeaders: ["host": "127.0.0.1:28461"], port: 28461)
+        #expect(result.isError == true)
+        #expect(resultText(from: result) == "Unknown tool: \(name)")
+        #expect(stub.invocations == 0)
+    }
+
+    @MainActor private final class InventoryStub {
+        let runID = UUID()
+        private(set) var invocations = 0
+
+        func provide() -> MCPInventoryResult {
+            invocations += 1
+            return .init(status: "completed", runID: runID, observedCount: 0, rows: [])
+        }
+    }
+
     private func makeNetwork(
         ssid: String? = "TestNet",
         bssid: String = "aa:bb:cc:dd:ee:ff",

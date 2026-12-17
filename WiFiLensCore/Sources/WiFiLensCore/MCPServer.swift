@@ -107,7 +107,11 @@ final class MCPServer: @unchecked Sendable {
     private var mcpServer: Server?
     private var serverTask: Task<Void, Never>?
 
-    init() {}
+    let supportsLANInventory: Bool
+
+    init(supportsLANInventory: Bool = false) {
+        self.supportsLANInventory = supportsLANInventory
+    }
 
     static func validatePort(_ port: UInt16, environment: AppEnvironment) throws {
         guard environment.allowsMCPPort(Int(port)) else {
@@ -126,11 +130,12 @@ final class MCPServer: @unchecked Sendable {
         let server = Server(
             name: AppEnvironment.current.displayName,
             version: "1.0.0",
-            capabilities: .init(tools: .init(listChanged: true))
+            capabilities: Self.advertisedCapabilities
         )
 
-        await server.withMethodHandler(ListTools.self) { [weak self] _ in
-            .init(tools: Self.advertisedTools(inventoryAvailable: self?.inventoryProvider != nil))
+        let tools = advertisedTools
+        await server.withMethodHandler(ListTools.self) { _ in
+            .init(tools: tools)
         }
 
         await server.withMethodHandler(CallTool.self) { [weak self] params in
@@ -140,20 +145,9 @@ final class MCPServer: @unchecked Sendable {
                     isError: true
                 )
             }
-            if params.name == Self.inventoryTool.name, let provider = self.inventoryProvider {
-                guard let http = Server.currentHandlerContext?.httpContext,
-                    Self.allowsInventoryAuthority(headers: http.headers, port: listeningPort)
-                else {
-                    return .init(content: [.text(text: #"{"status":"localClientRequired"}"#,
-                        annotations: nil, _meta: nil)], isError: true)
-                }
-                return await Self.runInventory(arguments: params.arguments, provider: provider)
-            }
-            let snapshot = await MainActor.run { [weak self] () -> MCPSnapshot in
-                guard let self else { return .empty }
-                return self.snapshotProvider?() ?? .empty
-            }
-            return Self.handleCallTool(name: params.name, arguments: params.arguments, snapshot: snapshot)
+            return await self.dispatchToolCall(
+                name: params.name, arguments: params.arguments,
+                httpHeaders: Server.currentHandlerContext?.httpContext?.headers, port: listeningPort)
         }
 
         // Start the server — this registers the default Initialize/Ping handlers
@@ -167,7 +161,7 @@ final class MCPServer: @unchecked Sendable {
         await server.withMethodHandler(Initialize.self) { _ in
             Initialize.Result(
                 protocolVersion: Version.latest,
-                capabilities: .init(tools: .init(listChanged: true)),
+                capabilities: Self.advertisedCapabilities,
                 serverInfo: info,
                 instructions: inst
             )
@@ -215,12 +209,14 @@ final class MCPServer: @unchecked Sendable {
         }
     #endif
 
-    static func advertisedToolNames(inventoryAvailable: Bool) -> [String] {
-        advertisedTools(inventoryAvailable: inventoryAvailable).map(\.name)
-    }
+    // The stateless transport does not send tool-list notifications. Edition
+    // support is fixed; opening or closing a window changes only availability.
+    static let advertisedCapabilities = Server.Capabilities(tools: .init())
 
-    private static func advertisedTools(inventoryAvailable: Bool) -> [Tool] {
-        inventoryAvailable ? tools + [inventoryTool] : tools
+    var advertisedToolNames: [String] { advertisedTools.map(\.name) }
+
+    private var advertisedTools: [Tool] {
+        supportsLANInventory ? Self.tools + [Self.inventoryTool] : Self.tools
     }
 
     private static let inventoryTool = Tool(
@@ -234,15 +230,33 @@ final class MCPServer: @unchecked Sendable {
         ])
     )
 
-    static func runInventory(
+    func dispatchToolCall(
+        name: String, arguments: [String: Value]?, httpHeaders: [String: String]?, port: UInt16
+    ) async -> CallTool.Result {
+        if name == Self.inventoryTool.name {
+            guard supportsLANInventory else { return Self.unknownTool(name) }
+            guard let httpHeaders, Self.allowsInventoryAuthority(headers: httpHeaders, port: port) else {
+                return .init(content: [.text(text: #"{"status":"localClientRequired"}"#,
+                    annotations: nil, _meta: nil)], isError: true)
+            }
+            return await Self.runInventory(arguments: arguments, provider: inventoryProvider)
+        }
+
+        let snapshot = await MainActor.run { self.snapshotProvider?() ?? .empty }
+        return Self.handleCallTool(name: name, arguments: arguments, snapshot: snapshot)
+    }
+
+    private static func runInventory(
         arguments: [String: Value]?,
-        provider: @MainActor @Sendable () async -> MCPInventoryResult
+        provider: (@MainActor @Sendable () async -> MCPInventoryResult)?
     ) async -> CallTool.Result {
         let result: MCPInventoryResult
-        if arguments?.isEmpty != false {
+        if arguments?.isEmpty == false {
+            result = .failure("unexpectedArguments")
+        } else if let provider {
             result = await provider()
         } else {
-            result = .failure("unexpectedArguments")
+            result = .failure("unavailable")
         }
         let json = (try? JSONEncoder().encode(result)).map { String(decoding: $0, as: UTF8.self) }
         return .init(
@@ -782,11 +796,12 @@ final class MCPServer: @unchecked Sendable {
             return serializeMetadata(snapshot)
 
         default:
-            return .init(
-                content: [.text(text: "Unknown tool: \(name)", annotations: nil, _meta: nil)],
-                isError: true
-            )
+            return unknownTool(name)
         }
+    }
+
+    private static func unknownTool(_ name: String) -> CallTool.Result {
+        .init(content: [.text(text: "Unknown tool: \(name)", annotations: nil, _meta: nil)], isError: true)
     }
 
     // MARK: - JSON helpers

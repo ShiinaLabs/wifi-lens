@@ -87,7 +87,7 @@ public final class ScannerViewModel {
     public let signalHistory = SignalHistoryStore()
     @ObservationIgnored private var acceptedScanSequence: UInt64 = 0
     @ObservationIgnored private var acceptedScanObservers: [UUID: @MainActor (WiFiAcceptedScanBatch) -> Void] = [:]
-    let mcpServer = MCPServer()
+    let mcpServer: MCPServer
     public let throughputMonitor = ThroughputMonitor()
     public var hiddenBSSIDs: Set<String> = []
     public var hiddenBands: Set<String> = []  // band IDs ("24"/"5"/"6") to hide
@@ -156,11 +156,13 @@ public final class ScannerViewModel {
         userDefaults: UserDefaults = .standard,
         vendorResolver: any MACVendorResolving = MACVendorResolver(),
         requiresLiveWiFiAuthorization: Bool = true,
+        supportsLANInventory: Bool = false,
         authorizationRefresh: @escaping @MainActor (LocationPermissionManager) -> Void = { $0.refreshStatus() },
         unknownWiFiProbeSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.store = store
         self.observationRuntime = WiFiObservationRuntime(store: store)
+        self.mcpServer = MCPServer(supportsLANInventory: supportsLANInventory)
         self.authorizationRefresh = authorizationRefresh
         self.requiresLiveWiFiAuthorization = requiresLiveWiFiAuthorization
         self.locationManager = LocationPermissionManager(liveAuthorizationEnabled: requiresLiveWiFiAuthorization)
@@ -179,11 +181,13 @@ public final class ScannerViewModel {
         userDefaults: UserDefaults = .standard,
         vendorResolver: any MACVendorResolving = MACVendorResolver(),
         requiresLiveWiFiAuthorization: Bool = true,
+        supportsLANInventory: Bool = false,
         authorizationRefresh: @escaping @MainActor (LocationPermissionManager) -> Void = { $0.refreshStatus() },
         unknownWiFiProbeSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.store = observationRuntime.store
         self.observationRuntime = observationRuntime
+        self.mcpServer = MCPServer(supportsLANInventory: supportsLANInventory)
         self.authorizationRefresh = authorizationRefresh
         self.requiresLiveWiFiAuthorization = requiresLiveWiFiAuthorization
         self.locationManager = LocationPermissionManager(liveAuthorizationEnabled: requiresLiveWiFiAuthorization)
@@ -640,7 +644,7 @@ public final class ScannerViewModel {
     private weak var mcpLANDiscoveryState: LANDeviceDiscoveryWindowState?
 
     public func registerMCPInventory(_ state: LANDeviceDiscoveryWindowState) {
-        guard mcpLANDiscoveryState !== state else { return }
+        guard mcpServer.supportsLANInventory, mcpLANDiscoveryState !== state else { return }
         mcpLANDiscoveryState?.cancelMCPScan()
         mcpLANDiscoveryState = state
         mcpServer.inventoryProvider = { [weak self, weak state] in

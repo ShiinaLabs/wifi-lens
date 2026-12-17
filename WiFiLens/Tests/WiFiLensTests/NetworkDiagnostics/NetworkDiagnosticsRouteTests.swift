@@ -1,3 +1,4 @@
+import AppKit
 import CFNetwork
 import Darwin
 import Foundation
@@ -697,6 +698,303 @@ extension NetworkDiagnosticsTests {
 }
 
 struct LANDeviceDiscoveryTests {
+    @Test func inspectorUsesOneOpeningHeightAndKeepsRoomForBothPanesAtDragLimits() {
+        let layout = LANDiscoveryInspectorLayout(availableHeight: 479)
+        var sizing = LANDiscoveryInspectorSizing()
+        #expect(sizing.height(in: layout) == 156)
+        sizing.resize(by: -1_000, in: layout)
+        #expect(sizing.height(in: layout) == 132)
+        sizing.resize(by: 1_000, in: layout)
+        #expect(sizing.height(in: layout) == 319)
+        #expect(479 - sizing.height(in: layout) - LANDiscoveryInspectorLayout.dividerHeight == 159)
+    }
+
+    @MainActor @Test func inspectorHeightSurvivesDeviceSwitchAndTemporaryClamps() {
+        let state = LANDeviceDiscoveryWindowState(
+            makeScanner: { preconditionFailure("A presentation test must not start a scan") },
+            checkPermission: { .blocked }
+        )
+        let wide = LANDiscoveryInspectorLayout(availableHeight: 479)
+        let narrow = LANDiscoveryInspectorLayout(availableHeight: 240)
+        let compact = LANDiscoveryInspectorLayout(availableHeight: 256)
+        let tiny = LANDiscoveryInspectorLayout(availableHeight: 180)
+        let first = LANDiscoveryReply(address: "192.168.3.7", latency: 3)
+        let second = LANDiscoveryReply(address: "192.168.3.8", latency: 2)
+        let session = state.visibleSession
+        session.rows = [first, second]
+        session.selectedRowID = first.id
+        state.inspectorSizing.resize(by: 98, in: wide)
+        #expect(state.inspectorSizing.preferredHeight == 254)
+        session.selectedRowID = second.id
+        #expect(state.inspectorSizing.height(in: wide) == 254)
+        #expect(state.inspectorSizing.height(in: narrow) == 131)
+        state.inspectorSizing.resize(by: 50, in: narrow)
+        state.inspectorSizing.resize(by: -50, in: narrow)
+        #expect(state.inspectorSizing.preferredHeight == 254)
+        #expect(state.inspectorSizing.height(in: tiny) == 90)
+        session.selectedRowID = first.id
+        #expect(state.inspectorSizing.height(in: wide) == 254)
+        #expect(state.inspectorSizing.height(in: compact) == 147)
+        state.inspectorSizing.resize(by: -10, in: compact)
+        #expect(state.inspectorSizing.preferredHeight == 137)
+        #expect(state.inspectorSizing.height(in: wide) == 137)
+    }
+
+    @MainActor @Test func nativeInspectorSplitterHandlesDragKeyboardAndAccessibility() throws {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 240, height: 100),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let handle = LANDiscoveryInspectorResizeControl(frame: .init(x: 0, y: 40, width: 240, height: 36))
+        try #require(window.contentView).addSubview(handle)
+        #expect(handle.hitTest(.init(x: 120, y: 72)) === handle)
+        #expect(handle.hitTest(.init(x: 222, y: 58)) === handle)
+        #expect(handle.hitTest(.init(x: 222, y: 72)) == nil)
+        var changes: [CGFloat] = []
+        handle.resize = { changes.append($0) }
+        func pointer(_ type: NSEvent.EventType, y: CGFloat) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: .init(x: 120, y: y), modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+                clickCount: 1, pressure: 1))
+        }
+        handle.mouseDown(with: try pointer(.leftMouseDown, y: 48))
+        #expect(window.firstResponder === handle)
+        handle.mouseDragged(with: try pointer(.leftMouseDragged, y: 60))
+        handle.mouseDragged(with: try pointer(.leftMouseDragged, y: 74))
+        handle.mouseUp(with: try pointer(.leftMouseUp, y: 74))
+        handle.mouseDragged(with: try pointer(.leftMouseDragged, y: 81))
+        #expect(changes == [12, 14])
+        func arrow(_ character: String, _ key: UInt16) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: character,
+                charactersIgnoringModifiers: character, isARepeat: false, keyCode: key))
+        }
+        handle.keyDown(with: try arrow("\u{f700}", 126))
+        handle.keyDown(with: try arrow("\u{f701}", 125))
+        #expect(handle.accessibilityPerformIncrement())
+        #expect(handle.accessibilityPerformDecrement())
+        #expect(handle.accessibilityRole() == .splitter)
+        #expect(changes == [12, 14, 24, -24, 24, -24])
+        handle.isEnabled = false
+        #expect(!handle.accessibilityPerformIncrement())
+    }
+
+    @MainActor @Test func customEditingKeepsThePreviousScopeSelectionAndResultsUntilExplicitScan() async throws {
+        let old = LANDiscoverySubnetDraft(address: try #require(LANDiscoveryIPv4Input(address: "192.168.3.8")), prefix: "32")
+        let accepted = LANDiscoverySubnetDraft(address: try #require(LANDiscoveryIPv4Input(address: "192.168.3.9")), prefix: "32")
+        let rejected = LANDiscoverySubnetDraft(address: try #require(LANDiscoveryIPv4Input(address: "198.51.100.9")), prefix: "32")
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.0/24"))
+        let connection = LANDiscoveryConnection(route: gateway, interfaceAddresses: [], subnet: subnet)
+        var starts = 0
+        let state = LANDeviceDiscoveryWindowState(makeScanner: {
+            starts += 1
+            return LANDiscoveryScanner(connection: { connection }, probe: { target in
+                #expect(target.address == "192.168.3.9")
+                return .replied(milliseconds: 3)
+            })
+        }, checkPermission: { .reachable })
+        state.mode = .custom
+        state.customEditorRows = [old]
+        state.beginCustomSubnetEditing()
+        #expect(!state.isEditingCustomSubnets)
+        let oldSession = state.visibleSession
+        oldSession.scannedSubnet = "192.168.3.8/32"
+        let oldReply = LANDiscoveryReply(address: "192.168.3.8", latency: 2)
+        oldSession.rows = [oldReply]
+        oldSession.selectedRowID = oldReply.id
+        oldSession.outcome = .completed(replies: [oldReply.address], incomplete: false)
+
+        state.beginCustomSubnetEditing()
+        state.customEditorRows = [rejected]
+        state.mode = .current
+        state.mode = .custom
+        state.start(allowsCustomSubnet: true, useEditingDraft: true)
+        #expect(starts == 0)
+        #expect(state.customSubnets == [old])
+        #expect(state.customEditorRows == [rejected])
+        #expect(state.isEditingCustomSubnets)
+        #expect(state.visibleSession === oldSession)
+        #expect(state.visibleSession.scannedSubnet == "192.168.3.8/32")
+        #expect(state.visibleSession.selectedRowID == oldReply.id)
+
+        state.cancelCustomSubnetEditing()
+        #expect(!state.isEditingCustomSubnets)
+        #expect(state.customEditorRows == [old])
+        #expect(state.visibleSession.rows == [oldReply])
+
+        state.beginCustomSubnetEditing()
+        state.customEditorRows = [accepted]
+        state.start(allowsCustomSubnet: false, useEditingDraft: true)
+        #expect(starts == 0 && state.isEditingCustomSubnets)
+        state.start(allowsCustomSubnet: true, useEditingDraft: true)
+        #expect(starts == 1)
+        #expect(!state.isEditingCustomSubnets)
+        #expect(state.activeMode == .custom)
+        #expect(state.customSubnets == [accepted])
+        #expect(state.visibleSession.rows.isEmpty)
+        #expect(state.visibleSession.selectedRowID == nil)
+        await state.scanTask?.value
+        #expect(state.visibleSession.scannedSubnet == "192.168.3.9/32")
+        #expect(state.visibleSession.rows.map(\.address) == ["192.168.3.9"])
+    }
+
+    @MainActor @Test func subnetFooterKeepsTheFirstBlockingFieldReachableWithoutChangingValidation() throws {
+        let valid = LANDiscoverySubnetDraft(address: try #require(LANDiscoveryIPv4Input(address: "192.168.3.7")), prefix: "24")
+        let invalid = LANDiscoverySubnetDraft(address: try #require(LANDiscoveryIPv4Input(address: "198.51.100.7")), prefix: "24")
+        let missingPrefix = LANDiscoverySubnetDraft(address: valid.address)
+        let first = try #require(LANDiscoverySubnetEditor.footerIssue(in: [invalid, valid, missingPrefix]))
+        #expect(first.index == 0 && first.id == invalid.id && first.field == .address)
+        let prefix = try #require(LANDiscoverySubnetEditor.footerIssue(in: [valid, missingPrefix, invalid]))
+        #expect(prefix.index == 1 && prefix.id == missingPrefix.id && prefix.field == .prefix)
+        #expect(LANDiscoverySubnetEditor.footerIssue(in: [invalid]) == nil)
+        #expect(LANDiscoverySubnetEditor.footerIssue(in: [valid, .init(address: valid.address, prefix: "28")]) == nil)
+        #expect(LANDiscoveryCustomPlan.evaluate([valid, invalid]).plan == nil)
+    }
+
+    @MainActor @Test func customSubnetEditorCapsVisibleRowsAndReservesResultsSpace() {
+        let compact = LANDiscoverySubnetEditor.availableHeight(
+            pageHeight: 515, commandHeight: 42, summaryHeight: 96, hasDevices: true
+        )
+        let standard = LANDiscoverySubnetEditor.availableHeight(
+            pageHeight: 700, commandHeight: 42, summaryHeight: 96, hasDevices: true
+        )
+        let idle = LANDiscoverySubnetEditor.availableHeight(
+            pageHeight: 515, commandHeight: 42, summaryHeight: 0, hasDevices: false
+        )
+        let viewport = LANDiscoverySubnetEditor.rowsViewportHeight
+        #expect(viewport(1, standard, 56) == 34)
+        #expect(viewport(5, standard, 56) == 96)
+        #expect(viewport(8, standard, 56) == 96)
+        #expect(viewport(8, idle, 56) == 96)
+        #expect(viewport(8, compact, 56) == 65)
+        #expect(viewport(8, 60, 56) == 34)
+        #expect(viewport(0, compact, 56) == 0)
+    }
+
+    @MainActor @Test func customPrefixRejectsCharactersBeforeTheyAppearInTheAppKitEditor() throws {
+        let (window, control) = try prefixFixture()
+        defer { window.close() }
+        control.update(value: "", enabled: true)
+        var value = ""
+        control.onChange = { value = $0 }
+        let editor = try #require(control.currentEditor() as? NSTextView)
+        let caret = NSRange(location: NSNotFound, length: 0)
+
+        editor.insertText("9", replacementRange: caret)
+        editor.insertText("9", replacementRange: caret)
+        #expect(editor.string == "9" && value == "9")
+
+        editor.insertText("3", replacementRange: .init(location: 0, length: 1))
+        #expect(editor.string == "3" && value == "3")
+        editor.insertText("3", replacementRange: caret)
+        #expect(editor.string == "3" && value == "3")
+        editor.insertText("2", replacementRange: caret)
+        #expect(editor.string == "32" && value == "32")
+        editor.insertText("x", replacementRange: .init(location: 0, length: 1))
+        #expect(editor.string == "32" && value == "32")
+
+        editor.setSelectedRange(.init(location: 0, length: 2))
+        editor.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        #expect(editor.string.isEmpty && value.isEmpty)
+        editor.insertText("0", replacementRange: caret)
+        #expect(editor.string == "0" && value == "0")
+    }
+
+    @MainActor @Test func customPrefixPasteIsAcceptedOrRejectedAsAWhole() throws {
+        let (window, control) = try prefixFixture()
+        defer { window.close() }
+        var value = "24"
+        control.onChange = { value = $0 }
+        let editor = try #require(control.currentEditor() as? NSTextView)
+        let clipboard = NSPasteboard.withUniqueName()
+        for invalid in ["99", "/24", "-1", "٣٢", "250"] {
+            clipboard.clearContents()
+            #expect(clipboard.setString(invalid, forType: .string))
+            let selection = NSRange(location: 0, length: 2)
+            editor.setSelectedRange(selection)
+            _ = editor.readSelection(from: clipboard, type: .string)
+            #expect(editor.string == "24" && value == "24")
+            #expect(editor.selectedRange() == selection)
+        }
+        clipboard.clearContents()
+        #expect(clipboard.setString("22", forType: .string))
+        editor.setSelectedRange(.init(location: 0, length: 2))
+        _ = editor.readSelection(from: clipboard, type: .string)
+        #expect(editor.string == "22" && value == "22")
+    }
+
+    @MainActor @Test(arguments: [false, true])
+    func ipv4CaretIsClearWhenFocusingOrDeletingTheLastDigit(useDarkAppearance: Bool) throws {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 200, height: 66),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: useDarkAppearance ? .darkAqua : .aqua)
+        defer { window.close() }
+        let control = LANDiscoveryIPv4Control(frame: .init(x: 12, y: 20, width: 151, height: 24))
+        try #require(window.contentView).addSubview(control)
+        control.layoutSubtreeIfNeeded()
+        let fields = control.subviews.flatMap(\.subviews).compactMap { $0 as? NSTextField }.filter(\.isEditable)
+        try #require(fields.count == 4)
+        var value = LANDiscoveryIPv4Input()
+        control.onChange = { value = $0 }
+
+        fields[0].selectText(nil)
+        let first = try #require(fields[0].currentEditor() as? NSTextView)
+        let caret = NSRange(location: NSNotFound, length: 0)
+        #expect(fields[0].placeholderAttributedString == nil)
+        #expect(!control.showsPlaceholder(at: 0))
+        #expect(fields[0].accessibilityPlaceholderValue() == "0")
+        #expect(control.showsPlaceholder(at: 1))
+
+        first.insertText("0", replacementRange: caret)
+        #expect(first.string == "0" && value.octets[0] == "0")
+        first.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        #expect(first.string.isEmpty && value.octets[0].isEmpty)
+        #expect(!control.showsPlaceholder(at: 0))
+        first.doCommand(by: #selector(NSResponder.moveRight(_:)))
+        #expect(control.showsPlaceholder(at: 0))
+        #expect(!control.showsPlaceholder(at: 1))
+        fields[0].selectText(nil)
+        try #require(fields[0].currentEditor() === first)
+
+        first.insertText("9", replacementRange: caret)
+        first.insertText("8", replacementRange: caret)
+        let second = try #require(fields[1].currentEditor() as? NSTextView)
+        #expect(value.octets[0] == "98")
+        #expect(!control.showsPlaceholder(at: 0))
+        #expect(!control.showsPlaceholder(at: 1))
+        #expect(control.showsPlaceholder(at: 2))
+        for digit in ["2", "5", "6"] { second.insertText(digit, replacementRange: caret) }
+        let third = try #require(fields[2].currentEditor() as? NSTextView)
+        #expect(value.octets == ["98", "25", "6", ""])
+
+        let clipboard = NSPasteboard.withUniqueName()
+        clipboard.clearContents()
+        #expect(clipboard.setString("192.168.22.9", forType: .string))
+        #expect(third.readSelection(from: clipboard, type: .string))
+        #expect(value.address == "192.168.22.9")
+
+        let fourth = try #require(fields[3].currentEditor() as? NSTextView)
+        fourth.setSelectedRange(.init(location: 0, length: 0))
+        fourth.doCommand(by: #selector(NSResponder.moveLeft(_:)))
+        #expect(control.focusedIndex == 2)
+        #expect(!control.showsPlaceholder(at: 3))
+        #expect(window.makeFirstResponder(nil))
+        #expect(control.focusedIndex == nil)
+        #expect(fields.allSatisfy { $0.placeholderAttributedString == nil && $0.accessibilityPlaceholderValue() == "0" })
+    }
+
+    @MainActor private func prefixFixture() throws -> (NSWindow, LANDiscoveryPrefixControl) {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 180, height: 66),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let control = LANDiscoveryPrefixControl(frame: .init(x: 12, y: 20, width: 56, height: 24))
+        control.update(value: "24", enabled: true)
+        try #require(window.contentView).addSubview(control)
+        control.selectText(nil)
+        return (window, control)
+    }
+
     private let gateway = DiagnosticGatewayTarget(interfaceName: "en5", interfaceIndex: 5, address: "192.168.3.1")
 
     @Test func normalizesPrivateRangesAndRejectsUnsafeOrOversizedInputs() throws {
