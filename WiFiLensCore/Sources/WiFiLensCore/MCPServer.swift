@@ -73,6 +73,7 @@ final class MCPServer: @unchecked Sendable {
     private static let logger = Logger(label: "mcp")
     private let lock = NSLock()
     private var listener: NWListener?
+    private var activeRequestIDs: [ObjectIdentifier: Set<String>] = [:]
     private(set) var isRunning = false
     var port: UInt16 =
         UInt16(exactly: AppEnvironment.current.defaultMCPPort)
@@ -83,6 +84,12 @@ final class MCPServer: @unchecked Sendable {
         set { lock.withLock { _snapshotProvider = newValue } }
     }
     private var _snapshotProvider: (@MainActor @Sendable () -> MCPSnapshot)?
+
+    var inventoryProvider: (@MainActor @Sendable () async -> MCPInventoryResult)? {
+        get { lock.withLock { _inventoryProvider } }
+        set { lock.withLock { _inventoryProvider = newValue } }
+    }
+    private var _inventoryProvider: (@MainActor @Sendable () async -> MCPInventoryResult)?
 
     private var transport: StatelessHTTPServerTransport?
     private var mcpServer: Server?
@@ -100,6 +107,7 @@ final class MCPServer: @unchecked Sendable {
         guard !isRunning else { return }
         try Self.validatePort(port, environment: AppEnvironment.current)
 
+        let listeningPort = port
         let transport = StatelessHTTPServerTransport()
         self.transport = transport
 
@@ -109,8 +117,8 @@ final class MCPServer: @unchecked Sendable {
             capabilities: .init(tools: .init(listChanged: true))
         )
 
-        await server.withMethodHandler(ListTools.self) { _ in
-            .init(tools: Self.tools)
+        await server.withMethodHandler(ListTools.self) { [weak self] _ in
+            .init(tools: Self.advertisedTools(inventoryAvailable: self?.inventoryProvider != nil))
         }
 
         await server.withMethodHandler(CallTool.self) { [weak self] params in
@@ -119,6 +127,15 @@ final class MCPServer: @unchecked Sendable {
                     content: [.text(text: "Server unavailable", annotations: nil, _meta: nil)],
                     isError: true
                 )
+            }
+            if params.name == Self.inventoryTool.name, let provider = self.inventoryProvider {
+                guard let http = Server.currentHandlerContext?.httpContext,
+                    Self.allowsInventoryAuthority(headers: http.headers, port: listeningPort)
+                else {
+                    return .init(content: [.text(text: #"{"status":"localClientRequired"}"#,
+                        annotations: nil, _meta: nil)], isError: true)
+                }
+                return await Self.runInventory(arguments: params.arguments, provider: provider)
             }
             let snapshot = await MainActor.run { [weak self] () -> MCPSnapshot in
                 guard let self else { return .empty }
@@ -147,7 +164,7 @@ final class MCPServer: @unchecked Sendable {
         mcpServer = server
 
         let params = NWParameters.tcp
-        guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
+        guard let endpointPort = NWEndpoint.Port(rawValue: listeningPort) else {
             Self.logger.error("Invalid MCP port: \(port)")
             return
         }
@@ -184,6 +201,42 @@ final class MCPServer: @unchecked Sendable {
             tools.map(\.name)
         }
     #endif
+
+    static func advertisedToolNames(inventoryAvailable: Bool) -> [String] {
+        advertisedTools(inventoryAvailable: inventoryAvailable).map(\.name)
+    }
+
+    private static func advertisedTools(inventoryAvailable: Bool) -> [Tool] {
+        inventoryAvailable ? tools + [inventoryTool] : tools
+    }
+
+    private static let inventoryTool = Tool(
+        name: "scan_lan_devices",
+        description: "Start one fresh device discovery scan on the Mac's current local network and wait for its results.",
+        inputSchema: .object([
+            "type": .string("object"),
+            "properties": .object([:]),
+            "required": .array([]),
+            "additionalProperties": .bool(false),
+        ])
+    )
+
+    static func runInventory(
+        arguments: [String: Value]?,
+        provider: @MainActor @Sendable () async -> MCPInventoryResult
+    ) async -> CallTool.Result {
+        let result: MCPInventoryResult
+        if arguments?.isEmpty != false {
+            result = await provider()
+        } else {
+            result = .failure("unexpectedArguments")
+        }
+        let json = (try? JSONEncoder().encode(result)).map { String(decoding: $0, as: UTF8.self) }
+        return .init(
+            content: [.text(text: json ?? #"{"status":"unavailable"}"#, annotations: nil, _meta: nil)],
+            isError: !result.succeeded || json == nil
+        )
+    }
 
     private static let tools: [Tool] = [
         Tool(
@@ -306,6 +359,7 @@ final class MCPServer: @unchecked Sendable {
             let path = parts[1]
 
             var headers: [String: String] = [:]
+            var ambiguousAuthority = false
             for line in lines.dropFirst() {
                 let colonIdx = line.firstIndex(of: ":") ?? line.startIndex
                 let key = String(line[..<colonIdx]).lowercased()
@@ -314,8 +368,11 @@ final class MCPServer: @unchecked Sendable {
                     valStart < line.endIndex
                     ? String(line[line.index(after: valStart)...]).trimmingCharacters(in: .whitespaces)
                     : ""
+                if (key == "host" || key == "origin") && headers[key] != nil { ambiguousAuthority = true }
                 headers[key] = value
             }
+            // Invalid/ambiguous authority can never authorize an active tool.
+            if ambiguousAuthority { headers["host"] = "" }
 
             let contentLength: Int
             switch Self.parseContentLength(headers["content-length"]) {
@@ -386,6 +443,11 @@ final class MCPServer: @unchecked Sendable {
         }
     }
 
+    static func allowsInventoryAuthority(headers: [String: String], port: UInt16) -> Bool {
+        headers["origin"] == nil &&
+            (headers["host"] == "127.0.0.1:\(port)" || headers["host"] == "localhost:\(port)")
+    }
+
     static func parseContentLength(_ header: String?) -> Result<Int, ContentLengthFailure> {
         guard let header else { return .success(0) }
         let bytes = header.utf8
@@ -406,6 +468,27 @@ final class MCPServer: @unchecked Sendable {
         return .complete(Data(body.prefix(contentLength)))
     }
 
+    static func requestIDForReservation(method: String, body: Data) -> String? {
+        // Match the transport's numeric/string ID equivalence exactly.
+        guard method.uppercased() == "POST",
+            let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+            object["method"] is String else { return nil }
+        if let id = object["id"] as? String { return id }
+        if let id = object["id"] as? Int { return String(id) }
+        return nil
+    }
+
+    func reserveRequestID(_ id: String, transport: ObjectIdentifier) -> Bool {
+        lock.withLock { activeRequestIDs[transport, default: []].insert(id).inserted }
+    }
+
+    func releaseRequestID(_ id: String, transport: ObjectIdentifier) {
+        lock.withLock {
+            activeRequestIDs[transport]?.remove(id)
+            if activeRequestIDs[transport]?.isEmpty == true { activeRequestIDs[transport] = nil }
+        }
+    }
+
     private func processRequest(
         _ conn: NWConnection, transport: StatelessHTTPServerTransport,
         method: String, path: String, headers: [String: String], body: Data
@@ -413,7 +496,15 @@ final class MCPServer: @unchecked Sendable {
         let request = HTTPRequest(
             method: method, headers: headers,
             body: body.isEmpty ? nil : body, path: path)
+        let id = Self.requestIDForReservation(method: method, body: body)
+        let key = ObjectIdentifier(transport)
+        if let id, !reserveRequestID(id, transport: key) {
+            conn.send(content: Self.serialize(statusCode: 409, body: Data("Request ID in use".utf8)),
+                completion: .contentProcessed { _ in conn.cancel() })
+            return
+        }
         Task {
+            defer { if let id { releaseRequestID(id, transport: key) } }
             let response = await transport.handleRequest(request)
             let raw = Self.serialize(response)
             conn.send(content: raw, completion: .contentProcessed { _ in conn.cancel() })
@@ -440,6 +531,7 @@ final class MCPServer: @unchecked Sendable {
         case 404: statusLine = "HTTP/1.1 404 Not Found\r\n"
         case 405: statusLine = "HTTP/1.1 405 Method Not Allowed\r\n"
         case 406: statusLine = "HTTP/1.1 406 Not Acceptable\r\n"
+        case 409: statusLine = "HTTP/1.1 409 Conflict\r\n"
         case 415: statusLine = "HTTP/1.1 415 Unsupported Media Type\r\n"
         default: statusLine = "HTTP/1.1 \(statusCode) Error\r\n"
         }

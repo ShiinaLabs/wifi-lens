@@ -11,7 +11,7 @@ extension NetworkDiagnosticsTests {
     func localNetworkUsageDescriptionIsUnifiedAcrossPublicAppConfigurations() throws {
         let descriptions = try appLocalNetworkUsageDescriptions()
         let expectedDescription =
-            "WiFi Lens uses local networking when you enable its MCP server and when Network Self-Check tests reachability of your configured network proxy. These checks do not collect or transmit your Wi-Fi scan data."
+            "WiFi Lens uses the local network when you run LAN device discovery, enable the MCP server, or run Network Self-Check for your configured proxy. These checks do not collect or transmit Wi-Fi scan data."
 
         #expect(descriptions.count == 2)
         #expect(Set(descriptions.map(\.baseConfiguration)) == ["OSS.xcconfig"])

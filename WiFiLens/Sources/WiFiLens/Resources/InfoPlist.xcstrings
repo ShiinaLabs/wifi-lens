@@ -74,49 +74,49 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WiFi Lens verwendet das lokale Netzwerk, wenn du den MCP-Server aktivierst und wenn der Netzwerk-Selbsttest die Erreichbarkeit deines konfigurierten Netzwerk-Proxys prüft. Diese Prüfungen erfassen oder übertragen keine Wi-Fi-Scandaten."
+            "value" : "WiFi Lens nutzt das lokale Netzwerk bei der Gerätesuche im LAN, beim Aktivieren des MCP-Servers und beim Testen des konfigurierten Proxys. Dabei werden keine WLAN-Scandaten erfasst oder übertragen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WiFi Lens uses local networking when you enable its MCP server and when Network Self-Check tests reachability of your configured network proxy. These checks do not collect or transmit your Wi-Fi scan data."
+            "value" : "WiFi Lens uses the local network when you run LAN device discovery, enable the MCP server, or run Network Self-Check for your configured proxy. These checks do not collect or transmit Wi-Fi scan data."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WiFi Lens usa la red local cuando activas su servidor MCP y cuando el autodiagnóstico de red comprueba la accesibilidad del proxy de red configurado. Estas comprobaciones no recopilan ni transmiten los datos de tus escaneos Wi-Fi."
+            "value" : "WiFi Lens usa la red local al buscar dispositivos, activar el servidor MCP o comprobar el proxy configurado. Estas comprobaciones no recopilan ni transmiten datos de escaneo Wi-Fi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WiFi Lens utilise le réseau local lorsque tu actives son serveur MCP et lorsque l’auto-diagnostic réseau teste l’accessibilité de ton proxy réseau configuré. Ces vérifications ne collectent ni ne transmettent les données de tes scans Wi-Fi."
+            "value" : "WiFi Lens utilise le réseau local pour détecter les appareils, activer le serveur MCP ou vérifier le proxy configuré. Ces vérifications ne collectent ni ne transmettent les données de scan Wi-Fi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WiFi Lensは、MCPサーバーを有効にしたとき、およびネットワーク自己診断で設定済みネットワークプロキシへの到達性を確認するときにローカルネットワークを使用します。これらの確認でWi-Fiスキャンデータを収集または送信することはありません。"
+            "value" : "WiFi Lensは、LAN上の機器を検索する際、MCPサーバーを有効にする際、または設定済みのプロキシを検証する際にローカルネットワークを使用します。Wi-Fiスキャンデータは収集・送信されません。"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WiFi Lens использует локальную сеть, когда вы включаете MCP-сервер и когда самопроверка сети проверяет доступность настроенного сетевого прокси. Эти проверки не собирают и не передают данные сканирования Wi‑Fi."
+            "value" : "WiFi Lens использует локальную сеть при поиске устройств, включении сервера MCP и проверке настроенного прокси. Данные сканирования Wi-Fi не собираются и не передаются."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当你开启 MCP 服务器，或网络自检测试已配置网络代理的可达性时，WiFi Lens 会使用本地网络。这些检查不会收集或传输你的 Wi-Fi 扫描数据。"
+            "value" : "WiFi Lens 会在查找局域网设备、启用 MCP 服务器或检测已配置的代理时使用本地网络。这些检查不会收集或传输 Wi-Fi 扫描数据。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "啟用 MCP 伺服器，或使用 Network Self-Check 測試已設定的網路代理伺服器是否可連線時，WiFi Lens 會使用本機網路。這些檢查不會收集或傳送你的 Wi-Fi 掃描資料。"
+            "value" : "WiFi Lens 會在尋找區域網路裝置、啟用 MCP 伺服器或檢查已設定的代理伺服器時使用區域網路。這些檢查不會收集或傳送 Wi-Fi 掃描資料。"
           }
         }
       }

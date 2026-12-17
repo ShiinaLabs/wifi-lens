@@ -2,15 +2,16 @@
 
 The app runs an embedded MCP Streamable HTTP server on `127.0.0.1:19840`, exposing live Wi‑Fi scan data via JSON‑RPC 2.0 tools. No external network access — only processes on the same machine can reach it.
 
-MCP is a minimal read-only data source, not a diagnostic engine. Tools return facts from the latest scan snapshot; the connected AI client performs filtering, ranking, explanation, and recommendations. MCP does not trigger scans or expose historical, BLE, automation, or control functionality.
+The default MCP tools are a minimal read-only data source, not a diagnostic engine. They return facts from the latest scan snapshot; the connected AI client performs filtering, ranking, explanation, and recommendations. No historical or BLE functionality is exposed. The application may register additional edition-specific tools. Those tools are outside the default snapshot contract; client capabilities are discoverable through `tools/list`.
 
 ## Protocol
 
 - **Transport**: MCP Streamable HTTP (`StatelessHTTPServerTransport` from `swift-mcp-server`)
 - **Encoding**: JSON‑RPC 2.0 over HTTP/1.1 `POST`, `Content‑Type: application/json`
 - **Server identity**: `WiFi Lens` v1.0.0, capabilities: `tools` with `listChanged`
-- **Startup**: Runs when `ScannerViewModel` starts scanning (Wi-Fi on) and stops
-  when scanning stops.
+- **Startup**: The application starts and stops the listener through its MCP
+  enable setting and configured port. The Wi-Fi scanner supplies snapshots;
+  its scan cycles do not control listener lifetime.
 
 ## Endpoints
 
@@ -162,9 +163,9 @@ ScannerViewModel.makeMCPSnapshot()
                     └── JSON serialization → CallTool.Result
 ```
 
-`ScannerViewModel.makeMCPSnapshot()` returns a `MCPSnapshot` (Sendable) through `MCPServer.snapshotProvider` (lock-protected, MainActor-read) so every tool invocation reads the most recent scan without extra copies.
+`ScannerViewModel.makeMCPSnapshot()` returns a `MCPSnapshot` (Sendable) through `MCPServer.snapshotProvider` (lock-protected, MainActor-read) so each default snapshot tool reads the most recent scan without extra copies.
 
-## Non-goals
+## Non-goals of the default snapshot tools
 
 - Rescan, connect, forget-network, settings-change, or other control actions
 - Network Self-Check or LAN/Internet probes

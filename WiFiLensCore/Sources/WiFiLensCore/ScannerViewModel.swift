@@ -637,7 +637,28 @@ public final class ScannerViewModel {
         }
     }
 
+    private weak var mcpLANDiscoveryState: LANDeviceDiscoveryWindowState?
+
+    public func registerMCPInventory(_ state: LANDeviceDiscoveryWindowState) {
+        guard mcpLANDiscoveryState !== state else { return }
+        mcpLANDiscoveryState?.cancelMCPScan()
+        mcpLANDiscoveryState = state
+        mcpServer.inventoryProvider = { [weak self, weak state] in
+            guard let self, let state, self.mcpLANDiscoveryState === state, self.mcpServer.isRunning
+            else { return .failure("unavailable") }
+            return await state.scanFromMCP()
+        }
+    }
+
+    public func unregisterMCPInventory(_ state: LANDeviceDiscoveryWindowState) {
+        guard mcpLANDiscoveryState === state else { return }
+        state.cancelMCPScan()
+        mcpLANDiscoveryState = nil
+        mcpServer.inventoryProvider = nil
+    }
+
     public func stopMCPServer() {
+        mcpLANDiscoveryState?.cancelMCPScan()
         mcpServer.stop()
     }
 

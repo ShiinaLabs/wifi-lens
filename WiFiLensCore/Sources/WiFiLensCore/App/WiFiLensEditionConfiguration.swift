@@ -13,6 +13,7 @@ public enum WiFiLensEditionCapability: String, Hashable, Sendable {
     case ble
     case markdownExport
     case menuBar
+    case customLANDiscovery
 }
 
 public enum ExportSuccessPresentation: Equatable, Sendable {

@@ -126,6 +126,15 @@ uses fixed-width integers and `repr(C)` records declared in
 `rust/core/include/wifi_lens_core.h`; `module.modulemap` exposes that header to
 Swift.
 
+### LAN device identity
+
+The portable LAN classifier consumes device-declared manufacturer, model and UPnP
+class, without network access. Exact sourced model matches or explicit device
+classes can set a device type. A structured SSDP banner can report a Linux kernel
+claim, but the classifier does not infer a distribution or verify the installed OS.
+On-link ping reply TTL can classify broad, explicitly tentative stack candidates. A matching Linux banner corroborates the Linux-based candidate. Platform-specific Bonjour advertisements and corroborated vendor media signals can narrow candidates. Conflicting platform evidence is withheld; generic media and HomeKit are not OS evidence. The macOS framework owns
+on-link acquisition and localization.
+
 ### C ABI ownership and errors
 
 All variable-sized input and output data stays caller-owned:

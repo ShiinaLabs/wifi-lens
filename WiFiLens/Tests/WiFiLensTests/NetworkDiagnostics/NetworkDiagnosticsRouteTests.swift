@@ -695,3 +695,124 @@ extension NetworkDiagnosticsTests {
         #expect(!result.evidence.contains { $0.code.hasPrefix("gateway.") })
     }
 }
+
+struct LANDeviceDiscoveryTests {
+    private let gateway = DiagnosticGatewayTarget(interfaceName: "en5", interfaceIndex: 5, address: "192.168.3.1")
+
+    @Test func normalizesPrivateRangesAndRejectsUnsafeOrOversizedInputs() throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.78/24"))
+        #expect(subnet.label == "192.168.3.0/24")
+        #expect(subnet.hosts.count == 254)
+        #expect(LANDiscoverySubnet.string(subnet.hosts.lowerBound) == "192.168.3.1")
+        #expect(LANDiscoverySubnet.string(subnet.hosts.upperBound) == "192.168.3.254")
+        #expect(LANDiscoverySubnet("10.1.2.3/31")?.hosts.count == 2)
+        #expect(LANDiscoverySubnet("10.1.2.3/32")?.hosts.count == 1)
+        for input in ["8.8.8.8/32", "127.0.0.1/32", "192.168.3.0/20", "192.168.03.1/24",
+                      "192.168.3.1//24", "192.168.3.1/33", "fd00::1/24"] {
+            #expect(LANDiscoverySubnet(input) == nil)
+        }
+        #expect(LANDiscoverySubnet(address: "192.168.3.8", mask: "255.255.0.255") == nil)
+    }
+
+    @Test func choosesOnlyTheSelectedInterfacesGatewaySubnet() throws {
+        let wrong = NetworkInterfaceInfo(interfaceName: "en0", interfaceIndex: 4,
+            ipv4Addresses: ["192.168.31.10"], subnetMasks: ["255.255.255.0"])
+        let right = NetworkInterfaceInfo(interfaceName: "en5", interfaceIndex: 5,
+            ipv4Addresses: ["192.168.3.2"], subnetMasks: ["255.255.255.0"])
+        let connection = try #require(LANDiscoveryConnection.resolve(route: .selected(gateway), interfaces: [wrong, right]))
+        #expect(connection.subnet?.label == "192.168.3.0/24")
+        #expect(LANDiscoveryConnection.resolve(route: .selected(gateway), interfaces: [wrong]) == nil)
+        #expect(LANDiscoveryConnection.resolve(route: .unavailable, interfaces: [right]) == nil)
+    }
+
+    @Test func scansOnlyUsableRequestedAddressesAndSeparatesNoResponseFromFailure() async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.0/29"))
+        let ownAddress = try #require(LANDiscoverySubnet.address("192.168.3.2"))
+        let connection = LANDiscoveryConnection(route: gateway, interfaceAddresses: [ownAddress], subnet: subnet)
+        let scanner = LANDiscoveryScanner(connection: { connection }, probe: { target in
+            #expect(target.interfaceName == "en5")
+            #expect(target.interfaceIndex == 5)
+            #expect(["192.168.3.1", "192.168.3.3", "192.168.3.4", "192.168.3.5", "192.168.3.6"].contains(target.address))
+            return target.address == "192.168.3.3" ? .replied(milliseconds: 1) : .noReply
+        })
+        #expect(await scanner.scan(subnet, on: connection) == .completed(replies: ["192.168.3.3"], incomplete: false))
+        let empty = LANDiscoveryScanner(connection: { connection }, probe: { _ in .noReply })
+        #expect(await empty.scan(subnet, on: connection) == .completed(replies: [], incomplete: false))
+        let failed = LANDiscoveryScanner(connection: { connection }, probe: { _ in .executionFailed })
+        #expect(await failed.scan(subnet, on: connection) == .unavailable)
+        let changed = LANDiscoveryScanner(connection: { nil }, probe: { _ in
+            Issue.record("A changed network must not send probes")
+            return .executionFailed
+        })
+        #expect(await changed.scan(subnet, on: connection) == .networkChanged)
+    }
+
+    @Test func cancelledRunDoesNotStartSendingProbes() async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.1/32"))
+        let connection = LANDiscoveryConnection(route: gateway, interfaceAddresses: [], subnet: subnet)
+        let scanner = LANDiscoveryScanner(connection: { connection }, probe: { _ in
+            Issue.record("A cancelled scan must not send a probe")
+            return .executionFailed
+        })
+        let run = Task {
+            do { try await Task.sleep(for: .seconds(5)) } catch {}
+            return await scanner.scan(subnet, on: connection)
+        }
+        run.cancel()
+        #expect(await run.value == .cancelled)
+    }
+
+    @Test func partialRunPreservesRepliesButReportsIncompleteCoverage() async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.4/31"))
+        let connection = LANDiscoveryConnection(route: gateway, interfaceAddresses: [], subnet: subnet)
+        let scanner = LANDiscoveryScanner(connection: { connection }, probe: {
+            $0.address == "192.168.3.4" ? .replied(milliseconds: 1) : .executionFailed
+        })
+        #expect(await scanner.scan(subnet, on: connection) ==
+            .completed(replies: ["192.168.3.4"], incomplete: true))
+    }
+}
+
+extension LANDeviceDiscoveryTests {
+    @Test @MainActor func publishesTheFirstReplyBeforeASlowerProbeCompletes() async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.4/31"))
+        let gateway = DiagnosticGatewayTarget(interfaceName: "en5", interfaceIndex: 5, address: "192.168.3.1")
+        let connection = LANDiscoveryConnection(route: gateway, interfaceAddresses: [], subnet: subnet)
+        let release = AsyncStream<Bool>.makeStream()
+        let watchdog = Task {
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            release.continuation.yield(false)
+            release.continuation.finish()
+        }
+        defer { watchdog.cancel() }
+        let scanner = LANDiscoveryScanner(connection: { connection }, probe: { target in
+            if target.address == "192.168.3.4" { return .replied(milliseconds: 5) }
+            var iterator = release.stream.makeAsyncIterator()
+            return await iterator.next() == true ? .noReply : .executionFailed
+        })
+        var events: [LANDiscoveryProgress] = []
+        let result = await scanner.scan(subnet, on: connection) { event in
+            events.append(event)
+            if event.reply?.address == "192.168.3.4" {
+                release.continuation.yield(true)
+                release.continuation.finish()
+            }
+        }
+        #expect(result == .completed(replies: ["192.168.3.4"], incomplete: false))
+        #expect(events.map(\.attempted) == [0, 1, 2])
+        #expect(events.map(\.total) == [2, 2, 2])
+        #expect(events.dropFirst().first?.reply == .init(address: "192.168.3.4", latency: 5))
+    }
+
+    @Test func aRangeContainingOnlyThisMacDoesNotReportAnEmptyScan() async throws {
+        let own = try #require(LANDiscoverySubnet.address("192.168.3.4"))
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.4/32"))
+        let gateway = DiagnosticGatewayTarget(interfaceName: "en5", interfaceIndex: 5, address: "192.168.3.1")
+        let connection = LANDiscoveryConnection(route: gateway, interfaceAddresses: [own], subnet: subnet)
+        let scanner = LANDiscoveryScanner(connection: { connection }, probe: { _ in
+            Issue.record("This Mac should not be probed")
+            return .executionFailed
+        })
+        #expect(await scanner.scan(subnet, on: connection) == .noEligibleAddresses)
+    }
+}
