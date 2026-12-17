@@ -3,6 +3,7 @@ import Foundation
 import dnssd
 import os
 import SwiftUI
+import SystemConfiguration
 import WiFiLensCoreRust
 
 /// IPv4 probe ranges are deliberately bounded to private user-controlled networks.
@@ -164,6 +165,7 @@ struct LANDiscoveryConnection: Equatable, Sendable {
     let subnet: LANDiscoverySubnet?
     var ownIPv6: Set<LANDiscoveryLinkLocalIPv6>? = nil
     var ipv4Records: Set<LANDiscoveryInterfaceSnapshot.IPv4Record>? = nil
+    var networkIdentity: LANDiscoveryNetworkIdentity? = nil
 
     static func resolve(route: DiagnosticRouteSelection, snapshot: LANDiscoveryInterfaceSnapshot) -> Self? {
         guard case .selected(let gateway) = route,
@@ -195,12 +197,116 @@ struct LANDiscoveryConnection: Equatable, Sendable {
     static func current() async -> Self? {
         let routeSource = SystemDiagnosticRouteSource()
         let before = await routeSource.currentRoute(timeout: .milliseconds(800))
-        guard case .selected(let route) = before,
-            let snapshot = LANDiscoveryInterfaceSnapshot.capture(on: route)
+        guard case .selected(let route) = before else { return nil }
+        let identity = await LANDiscoveryNetworkIdentity.current(on: route)
+        guard let snapshot = LANDiscoveryInterfaceSnapshot.capture(on: route),
+            var connection = resolve(route: before, snapshot: snapshot)
         else { return nil }
         let after = await routeSource.currentRoute(timeout: .milliseconds(800))
-        guard before == after else { return nil }
-        return resolve(route: before, snapshot: snapshot)
+        guard before == after, identity == (await LANDiscoveryNetworkIdentity.current(on: route)) else { return nil }
+        connection.networkIdentity = identity
+        return connection
+    }
+}
+
+/// Local association evidence only. It is never displayed, logged or used to
+/// widen the resolver's IPv4 scope.
+struct LANDiscoveryNetworkIdentity: Equatable, Sendable {
+    let primaryService: String?
+    let wireless: Wireless?
+
+    struct Wireless: Equatable, Sendable {
+        enum Association: Equatable, Sendable {
+            case network(String)
+            case accessPoint(String)
+        }
+
+        let interfaceName: String?
+        let interfaceIndex: UInt32?
+        let session: UUID
+        let epoch: UInt64
+        let state: VerifiedWiFiLinkState
+        let association: Association?
+
+        init(_ snapshot: WiFiLinkStateSnapshot) {
+            interfaceName = snapshot.interfaceName
+            interfaceIndex = snapshot.interfaceIndex
+            session = snapshot.runSessionID
+            epoch = snapshot.linkEpoch
+            state = snapshot.state
+            // A mesh roam can change only the AP. A known SSID and link epoch
+            // identify the association; BSSID is a conservative fallback.
+            association = snapshot.networkIdentity?.ssid.map(Association.network)
+                ?? snapshot.networkIdentity?.bssid.map(Association.accessPoint)
+        }
+    }
+
+    static func current(on route: DiagnosticGatewayTarget) async -> Self {
+        let wireless = await Wireless(WiFiLinkStateCenter.shared.snapshot())
+        let primary = SCDynamicStoreCopyValue(nil, "State:/Network/Global/IPv4" as CFString) as? [String: Any]
+        let primaryService = primary?["PrimaryInterface"] as? String == route.interfaceName
+            ? primary?["PrimaryService"] as? String : nil
+        return Self(primaryService: primaryService,
+            wireless: wireless.interfaceName == route.interfaceName && wireless.interfaceIndex == route.interfaceIndex
+                ? wireless : nil)
+    }
+}
+
+private enum LANDiscoveryNetworkNotifications {
+    static func changes() -> AsyncStream<Void> {
+        let (events, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let configuration = ConfigurationNotification(continuation)
+        let wireless = Task {
+            // Reuse the process-wide CoreWLAN observation, not a second delegate or scan.
+            let states = await WiFiLinkStateCenter.shared.currentStates()
+            var previous: LANDiscoveryNetworkIdentity.Wireless?
+            for await state in states {
+                guard !Task.isCancelled else { break }
+                let current = LANDiscoveryNetworkIdentity.Wireless(state)
+                guard current != previous else { continue }
+                previous = current
+                continuation.yield(())
+            }
+        }
+        continuation.onTermination = { _ in
+            configuration?.stop()
+            wireless.cancel()
+        }
+        // Cover changes between the scan's initial snapshot and registration.
+        continuation.yield(())
+        return events
+    }
+
+    private final class ConfigurationNotification: @unchecked Sendable {
+        private final class Sink {
+            let continuation: AsyncStream<Void>.Continuation
+
+            init(_ continuation: AsyncStream<Void>.Continuation) { self.continuation = continuation }
+        }
+
+        private let store: SCDynamicStore
+
+        init?(_ continuation: AsyncStream<Void>.Continuation) {
+            let sink = Sink(continuation)
+            var context = SCDynamicStoreContext(
+                version: 0, info: Unmanaged.passUnretained(sink).toOpaque(),
+                retain: { _ = Unmanaged<Sink>.fromOpaque($0).retain(); return $0 },
+                release: { Unmanaged<Sink>.fromOpaque($0).release() },
+                copyDescription: nil
+            )
+            let callback: SCDynamicStoreCallBack = { _, _, info in
+                guard let info else { return }
+                Unmanaged<Sink>.fromOpaque(info).takeUnretainedValue().continuation.yield(())
+            }
+            guard let store = SCDynamicStoreCreate(nil, "WiFiLens.LANDiscovery" as CFString, callback, &context),
+                SCDynamicStoreSetNotificationKeys(store, ["State:/Network/Global/IPv4"] as CFArray,
+                    ["State:/Network/Interface/[^/]+/(IPv4|Link)"] as CFArray),
+                SCDynamicStoreSetDispatchQueue(store, .main)
+            else { return nil }
+            self.store = store
+        }
+
+        func stop() { SCDynamicStoreSetDispatchQueue(store, nil) }
     }
 }
 
@@ -2123,6 +2229,11 @@ struct LANDiscoveryBonjourAffinity: Sendable {
     }
 }
 
+struct LANDiscoveryRunScope: Equatable, Sendable {
+    let id: UUID
+    let connection: LANDiscoveryConnection
+}
+
 @MainActor @Observable
 final class LANDiscoverySession {
     var scannedSubnet: String?
@@ -2135,6 +2246,7 @@ final class LANDiscoverySession {
     var attempted = 0
     var total = 0
     var rangeProgress: [LANDiscoveryRangeProgress] = []
+    var networkScope: LANDiscoveryRunScope?
 
     func recordRangeCheck(_ check: LANDiscoveryProgress.AddressCheck) {
         for index in rangeProgress.indices {
@@ -2277,6 +2389,8 @@ public final class LANDeviceDiscoveryWindowState {
     private let discoverSSDP: LANDiscoveryServiceCollector
     private let discoverWSD: LANDiscoveryServiceCollector
     private let lookupHostnames: (@Sendable (UInt32, [UInt32]) async -> [UInt32: String])?
+    private let networkChanges: (@Sendable () -> AsyncStream<Void>)?
+    @ObservationIgnored private var networkObservationTask: Task<Void, Never>?
     private(set) var activeMode: LANDiscoveryMode?
     private(set) var scanTask: Task<Void, Never>?
     private var runID: UUID?
@@ -2350,7 +2464,8 @@ public final class LANDeviceDiscoveryWindowState {
             advertisements: { LANDiscoveryBonjour.advertisements(interface: $0, includeIPv6: $1) },
             discoverSSDP: { await LANDiscoverySSDP.discover(interface: $0, scope: $1, sink: $2) },
             discoverWSD: { await LANDiscoveryWSD.discover(interface: $0, scope: $1, sink: $2) },
-            lookupHostnames: { await LANDiscoveryHostnameLookup.resolve(interface: $0, addresses: $1) }
+            lookupHostnames: { await LANDiscoveryHostnameLookup.resolve(interface: $0, addresses: $1) },
+            networkChanges: { LANDiscoveryNetworkNotifications.changes() }
         )
     }
 
@@ -2362,7 +2477,8 @@ public final class LANDeviceDiscoveryWindowState {
         },
         discoverSSDP: @escaping LANDiscoveryServiceCollector = { _, _, _ in },
         discoverWSD: @escaping LANDiscoveryServiceCollector = { _, _, _ in },
-        lookupHostnames: (@Sendable (UInt32, [UInt32]) async -> [UInt32: String])? = nil
+        lookupHostnames: (@Sendable (UInt32, [UInt32]) async -> [UInt32: String])? = nil,
+        networkChanges: (@Sendable () -> AsyncStream<Void>)? = nil
     ) {
         self.makeScanner = makeScanner
         self.checkPermission = checkPermission
@@ -2370,7 +2486,10 @@ public final class LANDeviceDiscoveryWindowState {
         self.discoverSSDP = discoverSSDP
         self.discoverWSD = discoverWSD
         self.lookupHostnames = lookupHostnames
+        self.networkChanges = networkChanges
     }
+
+    deinit { networkObservationTask?.cancel() }
 
     var visibleSession: LANDiscoverySession { session(for: mode) }
 
@@ -2383,6 +2502,12 @@ public final class LANDeviceDiscoveryWindowState {
         scanTask.cancel()
         session(for: activeMode).identifying = false
         session(for: activeMode).outcome = .cancelled
+    }
+
+    public func endWindowSession() {
+        networkObservationTask?.cancel()
+        networkObservationTask = nil
+        cancelScan()
     }
 
     private func acceptsResults(for id: UUID) -> Bool {
@@ -2419,6 +2544,7 @@ public final class LANDeviceDiscoveryWindowState {
         session.attempted = 0
         session.total = 0
         session.rangeProgress = []
+        session.networkScope = nil
         runID = id
         activeMode = scanMode
         let scanner = makeScanner()
@@ -2427,6 +2553,7 @@ public final class LANDeviceDiscoveryWindowState {
         let discoverSSDP = discoverSSDP
         let discoverWSD = discoverWSD
         let lookupHostnames = lookupHostnames
+        let retainedScopes = recordedNetworkScopes()
         scanTask = Task { [weak self, weak session] in
             defer {
                 if let self, self.runID == id {
@@ -2441,6 +2568,7 @@ public final class LANDeviceDiscoveryWindowState {
             }
             let connection = await scanner.connection()
             guard self?.acceptsResults(for: id) == true else { return }
+            self?.invalidateChangedScopes(retainedScopes, current: connection)
             guard let initial = connection,
                 let subnets = requested?.subnets ?? initial.subnet.map({ [$0] }),
                 let firstSubnet = subnets.first
@@ -2452,6 +2580,8 @@ public final class LANDeviceDiscoveryWindowState {
                 session?.outcome = .unavailable
                 return
             }
+            session?.networkScope = .init(id: id, connection: initial)
+            self?.observeNetwork(using: scanner.connection)
             session?.scannedSubnet = subnets.count == 1 ? firstSubnet.label : nil
             if requested != nil {
                 let own = Set(initial.interfaceAddresses)
@@ -2468,18 +2598,17 @@ public final class LANDeviceDiscoveryWindowState {
             let authorizedConnection = await scanner.connection()
             guard self?.acceptsResults(for: id) == true else { return }
             guard authorizedConnection == initial else {
-                if let session { self?.invalidateNetwork(session) }
+                self?.invalidateChangedScopes(current: authorizedConnection)
                 return
             }
-            let scopeIsCurrent: @Sendable () async -> Bool = { [weak self, weak session] in
+            let scopeIsCurrent: @Sendable () async -> Bool = { [weak self] in
                 guard !Task.isCancelled else { return false }
                 let current = await scanner.connection()
                 guard !Task.isCancelled else { return false }
                 if current != initial {
                     await MainActor.run {
-                        guard let self, self.acceptsResults(for: id), let session else { return }
-                        self.invalidateNetwork(session)
-                        self.scanTask?.cancel()
+                        guard let self, self.acceptsResults(for: id) else { return }
+                        self.invalidateChangedScopes(current: current)
                     }
                     return false
                 }
@@ -2599,7 +2728,7 @@ public final class LANDeviceDiscoveryWindowState {
             session?.identifying = false
             let finalResult: LANDiscoveryScanner.Outcome
             if result == .networkChanged || current != initial {
-                if let session { self?.invalidateNetwork(session) }
+                self?.invalidateChangedScopes(current: result == .networkChanged ? nil : current)
                 return
             } else if (session?.remoteRowCount ?? 0) > 0, result == .unavailable || result == .noEligibleAddresses {
                 finalResult = .completed(replies: [], incomplete: result == .unavailable)
@@ -2607,6 +2736,44 @@ public final class LANDeviceDiscoveryWindowState {
                 finalResult = result
             }
             session?.outcome = finalResult
+        }
+    }
+
+    private typealias RecordedNetworkScope = (session: LANDiscoverySession, scope: LANDiscoveryRunScope)
+
+    private func recordedNetworkScopes() -> [RecordedNetworkScope] {
+        [currentSession, customSession].compactMap { session in
+            session.networkScope.map { (session, $0) }
+        }
+    }
+
+    private func observeNetwork(using connection: @escaping @Sendable () async -> LANDiscoveryConnection?) {
+        guard networkObservationTask == nil, let networkChanges else { return }
+        let changes = networkChanges()
+        networkObservationTask = Task { [weak self] in
+            for await _ in changes {
+                guard !Task.isCancelled else { return }
+                await self?.revalidateNetwork(using: connection)
+            }
+        }
+    }
+
+    func revalidateNetwork(using connection: @Sendable () async -> LANDiscoveryConnection?) async {
+        let recorded = recordedNetworkScopes()
+        guard !recorded.isEmpty else { return }
+        let current = await connection()
+        guard !Task.isCancelled else { return }
+        invalidateChangedScopes(recorded, current: current)
+    }
+
+    private func invalidateChangedScopes(current: LANDiscoveryConnection?) {
+        invalidateChangedScopes(recordedNetworkScopes(), current: current)
+    }
+
+    private func invalidateChangedScopes(_ recorded: [RecordedNetworkScope], current: LANDiscoveryConnection?) {
+        for (session, scope) in recorded where session.networkScope == scope && scope.connection != current {
+            invalidateNetwork(session)
+            if runID == scope.id { scanTask?.cancel() }
         }
     }
 
@@ -2619,6 +2786,7 @@ public final class LANDeviceDiscoveryWindowState {
         session.attempted = 0
         session.total = 0
         session.rangeProgress = []
+        session.networkScope = nil
         session.identifying = false
         session.outcome = .networkChanged
     }

@@ -2421,7 +2421,7 @@ struct WiFiLensApp: App {
             },
             onClose: { windowID in
                 startup.runtime?.viewModel.unregisterMCPInventory(sceneState.lanDeviceDiscovery)
-                sceneState.lanDeviceDiscovery.cancelScan()
+                sceneState.lanDeviceDiscovery.endWindowSession()
                 EditionAssemblyProvider.configuration.guidanceCoordinator.closeInvitationHost(forHostID: windowID)
                 routeResources.release(windowID: windowID)
                 EditionAssemblyProvider.configuration.shellHooks.mainWindowWillClose(windowID)

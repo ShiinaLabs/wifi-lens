@@ -3,7 +3,9 @@ import CFNetwork
 import Darwin
 import Foundation
 import Network
+import Observation
 import Testing
+import os
 
 @testable import WiFiLensCore
 @testable import WiFi_Lens
@@ -996,6 +998,159 @@ struct LANDeviceDiscoveryTests {
     }
 
     private let gateway = DiagnosticGatewayTarget(interfaceName: "en5", interfaceIndex: 5, address: "192.168.3.1")
+
+    enum WirelessBoundary: CaseIterable, Sendable {
+        case differentSSID, differentEpoch, differentAPWithoutSSID
+    }
+
+    @MainActor @Test(arguments: WirelessBoundary.allCases)
+    func changedWirelessAssociationClearsBothCompletedModesEvenWhenTheirIPScopeMatches(boundary: WirelessBoundary) async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.0/30"))
+        let sameSSID = boundary == .differentAPWithoutSSID ? nil : "Network A"
+        let a = wirelessLAN(subnet, ssid: sameSSID, accessPoint: "first")
+        let b = wirelessLAN(subnet, ssid: boundary == .differentSSID ? "Network B" : sameSSID,
+            accessPoint: "second", epoch: boundary == .differentEpoch ? 2 : 1)
+        #expect(a.route == b.route && a.interfaceAddresses == b.interfaceAddresses && a.subnet == b.subnet)
+        let link = OSAllocatedUnfairLock(initialState: a)
+        let (updates, notify) = AsyncStream<Void>.makeStream()
+        let state = LANDeviceDiscoveryWindowState(makeScanner: {
+            LANDiscoveryScanner(connection: { link.withLock { $0 } }, probe: { _ in .replied(milliseconds: 1) })
+        }, checkPermission: { .reachable }, networkChanges: { updates })
+        defer { state.endWindowSession(); notify.finish() }
+        let simple = state.session(for: .current)
+        let custom = state.session(for: .custom)
+        let draft = LANDiscoverySubnetDraft(address: try #require(LANDiscoveryIPv4Input(address: "192.168.3.7")), prefix: "32")
+
+        state.start(allowsCustomSubnet: true)
+        await state.scanTask?.value
+        simple.selectedRowID = try #require(simple.rows.first).id
+        state.mode = .custom
+        state.customEditorRows = [draft]
+        state.start(allowsCustomSubnet: true)
+        await state.scanTask?.value
+        custom.selectedRowID = try #require(custom.rows.first).id
+        state.mode = .current
+        await state.revalidateNetwork(using: { a })
+        #expect(simple.selectedRow != nil && custom.selectedRow != nil)
+        #expect(!custom.rangeProgress.isEmpty)
+
+        let (changed, finish) = AsyncStream<Void>.makeStream()
+        withObservationTracking { _ = simple.outcome } onChange: { finish.finish() }
+        let watchdog = Task {
+            try? await Task.sleep(for: .seconds(2))
+            finish.finish()
+        }
+        defer { watchdog.cancel() }
+        link.withLock { $0 = b }
+        notify.yield(())
+        for await _ in changed {}
+
+        #expect(simple.outcome == .networkChanged && custom.outcome == .networkChanged)
+        #expect(simple.rows.isEmpty && custom.rows.isEmpty && custom.rangeProgress.isEmpty)
+        #expect(simple.selectedRow == nil && custom.selectedRow == nil)
+        #expect(state.customEditorRows == [draft])
+    }
+
+    @MainActor @Test func roamingBetweenAccessPointsOnTheSameWiFiKeepsCompletedResults() async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.0/30"))
+        let a = wirelessLAN(subnet, ssid: "Network A", accessPoint: "first")
+        let b = wirelessLAN(subnet, ssid: "Network A", accessPoint: "second")
+        let state = LANDeviceDiscoveryWindowState(makeScanner: {
+            LANDiscoveryScanner(connection: { a }, probe: { _ in .replied(milliseconds: 1) })
+        }, checkPermission: { .reachable })
+        state.start(allowsCustomSubnet: true)
+        await state.scanTask?.value
+        let row = try #require(state.visibleSession.rows.first)
+        let outcome = try #require(state.visibleSession.outcome)
+        state.visibleSession.selectedRowID = row.id
+
+        await state.revalidateNetwork(using: { b })
+
+        #expect(state.visibleSession.outcome == outcome)
+        #expect(state.visibleSession.selectedRow?.id == row.id)
+    }
+
+    @MainActor @Test func anOldNetworkCheckCannotEraseASubsequentScan() async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.0/30"))
+        let a = wirelessLAN(subnet, ssid: "Network A", accessPoint: "first")
+        let b = wirelessLAN(subnet, ssid: "Network B", accessPoint: "second")
+        let link = OSAllocatedUnfairLock(initialState: a)
+        let state = LANDeviceDiscoveryWindowState(makeScanner: {
+            LANDiscoveryScanner(connection: { link.withLock { $0 } }, probe: { _ in .replied(milliseconds: 1) })
+        }, checkPermission: { .reachable })
+        state.start(allowsCustomSubnet: true)
+        await state.scanTask?.value
+        let oldRun = try #require(state.visibleSession.networkScope?.id)
+
+        let (started, announceStart) = AsyncStream<Void>.makeStream()
+        let (release, resume) = AsyncStream<Void>.makeStream()
+        defer { resume.finish() }
+        let pending = Task {
+            await state.revalidateNetwork {
+                announceStart.finish()
+                for await _ in release {}
+                return a
+            }
+        }
+        for await _ in started {}
+        link.withLock { $0 = b }
+        state.start(allowsCustomSubnet: true)
+        await state.scanTask?.value
+        let newRun = try #require(state.visibleSession.networkScope?.id)
+        resume.finish()
+        await pending.value
+        #expect(oldRun != newRun)
+        #expect(state.visibleSession.networkScope?.id == newRun)
+        #expect(!state.visibleSession.rows.isEmpty)
+    }
+
+    @MainActor @Test func cancellingWhilePermissionIsPendingReleasesTheScanEntry() async throws {
+        let subnet = try #require(LANDiscoverySubnet("192.168.3.0/30"))
+        let connection = wirelessLAN(subnet, ssid: "Network A", accessPoint: "first")
+        let (started, announceStart) = AsyncStream<Void>.makeStream()
+        let shouldWait = OSAllocatedUnfairLock(initialState: true)
+        let scans = OSAllocatedUnfairLock(initialState: 0)
+        let state = LANDeviceDiscoveryWindowState(makeScanner: {
+            LANDiscoveryScanner(connection: { connection }, probe: { _ in
+                scans.withLock { $0 += 1 }
+                return .noReply
+            })
+        }, checkPermission: {
+            guard shouldWait.withLock({ $0 }) else { return .reachable }
+            return await LocalNetworkPermissionEvidence.check(timeout: 2, start: { _, _ in
+                announceStart.finish()
+            }, stop: {}, evidenceOnTimeout: { .blocked })
+        })
+        state.start(allowsCustomSubnet: true)
+        let first = try #require(state.scanTask)
+        for await _ in started {}
+        state.cancelScan()
+        await first.value
+        #expect(state.activeMode == nil && state.scanTask == nil)
+        #expect(state.visibleSession.outcome == .cancelled)
+        #expect(scans.withLock { $0 } == 0)
+
+        shouldWait.withLock { $0 = false }
+        state.start(allowsCustomSubnet: true)
+        await state.scanTask?.value
+        #expect(state.visibleSession.outcome == .completed(replies: [], incomplete: false))
+        #expect(scans.withLock { $0 } == subnet.hosts.count)
+    }
+
+    private func wirelessLAN(
+        _ subnet: LANDiscoverySubnet, ssid: String?, accessPoint: String, epoch: UInt64 = 1
+    ) -> LANDiscoveryConnection {
+        let wireless = LANDiscoveryNetworkIdentity.Wireless(.init(
+            runSessionID: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)),
+            sequence: 0, linkEpoch: epoch,
+            interfaceName: gateway.interfaceName, interfaceIndex: gateway.interfaceIndex,
+            radio: .reportedOn, state: .associated,
+            networkIdentity: .init(ssid: ssid, bssid: accessPoint),
+            reason: .stationMode, evidenceSourceIDs: [], sampledAt: nil, publishedAt: .distantPast
+        ))
+        return LANDiscoveryConnection(route: gateway, interfaceAddresses: [], subnet: subnet,
+            networkIdentity: .init(primaryService: "same system service", wireless: wireless))
+    }
 
     @Test func normalizesPrivateRangesAndRejectsUnsafeOrOversizedInputs() throws {
         let subnet = try #require(LANDiscoverySubnet("192.168.3.78/24"))
