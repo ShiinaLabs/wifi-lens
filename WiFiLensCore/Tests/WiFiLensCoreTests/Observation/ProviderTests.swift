@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import SwiftFTR
+import os
 
 @testable import WiFiLensCore
 
@@ -389,6 +390,19 @@ struct ProviderTests {
         #expect(await failed.probe(host: "192.0.2.1", attemptID: UUID()) == .executionFailed)
     }
 
+    @Test("An empty RTT is no reply only after a packet was sent", arguments: [0, 1])
+    func interfaceBoundPingDistinguishesUnsentFromUnanswered(sent: Int) async {
+        let pinger = GatewayPinger(
+            performPing: { _, _ in pingResult(rtt: nil, sent: sent) },
+            interfaceIndex: { _ in 4 }
+        )
+        let target = DiagnosticGatewayTarget(interfaceName: "en0", interfaceIndex: 4, address: "192.0.2.1")
+        let sample = await pinger.sample(target: target)
+        let expected: GatewayProbeOutcome = sent == 0 ? .executionFailed : .noReply
+        #expect(sample.outcome == expected)
+        #expect(sample.replyTTL == nil)
+    }
+
     @Test("host probes use one packet without interface binding")
     func hostProbeUsesSingleUnboundPacket() async {
         let recorder = GatewayPingRequestRecorder()
@@ -454,13 +468,13 @@ struct ProviderTests {
         #expect(await pinger.probe(host: "slow.example", attemptID: UUID()) == .localTimeout)
     }
 
-    private func pingResult(rtt: TimeInterval?) -> PingResult {
+    private func pingResult(rtt: TimeInterval?, sent: Int = 1) -> PingResult {
         PingResult(
             target: "192.0.2.1",
             resolvedIP: "192.0.2.1",
             responses: [PingResponse(sequence: 1, rtt: rtt, ttl: nil, timestamp: Date())],
             statistics: PingStatistics(
-                sent: 1,
+                sent: sent,
                 received: rtt == nil ? 0 : 1,
                 packetLoss: rtt == nil ? 1 : 0,
                 minRTT: rtt,
@@ -488,6 +502,61 @@ struct ProviderTests {
 
         #expect(result.latencyMs == nil)
         #expect(result.error == .gatewayPingFailed("192.0.2.1"))
+    }
+}
+
+@Suite
+struct LocalNetworkPermissionEvidenceTests {
+    @Test func cancelledLocalNetworkPermissionDoesNotStartAConnection() async {
+        let task = Task {
+            // Enter the check with cancellation already set, regardless of scheduling.
+            try? await Task.sleep(for: .seconds(60))
+            return await LocalNetworkPermissionEvidence.check(timeout: 1, start: { _, _ in
+                Issue.record("A cancelled permission check must not start its connection")
+            }, stop: {
+                Issue.record("An unstarted permission check must not stop its connection")
+            }, evidenceOnTimeout: { .blocked })
+        }
+        task.cancel()
+        #expect(await task.value == .unverified)
+    }
+
+    @Test func cancellingAnUnansweredLocalNetworkPermissionCheckDrainsItsConnection() async throws {
+        typealias Report = @Sendable (LocalNetworkPermissionEvidence) async -> Void
+        let (started, announceStart) = AsyncStream<Report>.makeStream()
+        let stops = OSAllocatedUnfairLock(initialState: 0)
+        let worker = Task {
+            await LocalNetworkPermissionEvidence.check(timeout: 2, start: { queue, finish in
+                announceStart.yield { evidence in
+                    finish(evidence)
+                    await withCheckedContinuation { continuation in
+                        queue.async { continuation.resume() }
+                    }
+                }
+                announceStart.finish()
+            }, stop: {
+                stops.withLock { $0 += 1 }
+            }, evidenceOnTimeout: { .blocked })
+        }
+        var events = started.makeAsyncIterator()
+        let event = await events.next()
+        let reply = try #require(event)
+        worker.cancel()
+        // A timeout or a later platform callback must not decide this result.
+        #expect(await worker.value == .unverified)
+        await reply(.reachable)
+        #expect(stops.withLock { $0 } == 1)
+    }
+
+    @Test func liveLocalNetworkPermissionCheckStillReportsDenial() async {
+        let stops = OSAllocatedUnfairLock(initialState: 0)
+        let result = await LocalNetworkPermissionEvidence.check(timeout: 1, start: { _, finish in
+            finish(.blocked)
+        }, stop: {
+            stops.withLock { $0 += 1 }
+        }, evidenceOnTimeout: { .unverified })
+        #expect(result == .blocked)
+        #expect(stops.withLock { $0 } == 1)
     }
 }
 

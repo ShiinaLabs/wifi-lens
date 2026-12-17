@@ -13,6 +13,7 @@ public enum WiFiLensEditionCapability: String, Hashable, Sendable {
     case ble
     case markdownExport
     case menuBar
+    case customLANDiscovery
 }
 
 public enum ExportSuccessPresentation: Equatable, Sendable {
@@ -195,6 +196,31 @@ public struct WiFiLensPermissionGuideRow<Status: View, Action: View>: View {
             .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.vertical, 7)
+    }
+}
+
+/// Optional guidance only: the app neither queries nor changes firewall policy.
+public struct WiFiLensFirewallDiscoveryGuideRow: View {
+    public init() {}
+
+    public var body: some View {
+        let title = String(
+            format: String(localized: "permission_guide.title_format"),
+            locale: Locale.current,
+            String(localized: "permission_guide.host.firewall_discovery"),
+            String(localized: "permission_guide.optional_suffix")
+        )
+        WiFiLensPermissionGuideRow(
+            title: title,
+            description: String(localized: "permission_guide.host.firewall_discovery.detail")
+                + "\n" + String(localized: "permission_guide.host.firewall_discovery.settings_path"),
+            icon: "shield"
+        ) {
+            EmptyView()
+        } action: {
+            EmptyView()
+        }
+        .accessibilityIdentifier("permission-guide-firewall-discovery")
     }
 }
 

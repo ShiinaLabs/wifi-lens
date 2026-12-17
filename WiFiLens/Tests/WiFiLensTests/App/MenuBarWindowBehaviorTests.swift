@@ -27,6 +27,16 @@ struct MenuBarWindowBehaviorTests {
         #expect(EditionAssemblyProvider.configuration.sidebarBadgeStyle(for: .networkDiagnostics) == nil)
     }
 
+    @Test("LAN Devices is a shared, ungated sidebar route with no Pro badge")
+    @MainActor
+    func lanDevicesRouteRequirements() {
+        let configuration = EditionAssemblyProvider.configuration
+        #expect(!SidebarPage.lanDeviceDiscovery.requiresLocationAuthorization)
+        #expect(!SidebarPage.lanDeviceDiscovery.requiresWiFi)
+        #expect(configuration.sidebarBadgeStyle(for: .lanDeviceDiscovery) == nil)
+        #expect(!configuration.capabilities.contains(.customLANDiscovery))
+    }
+
     @Test("Pro sidebar badge uses paid-feature semantics")
     @MainActor
     func proSidebarBadgeStyle() {

@@ -189,6 +189,9 @@
 		A53348B9F65FA51048DF07F9 /* RegionInferenceEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E1BE2D023C402EBF6304988 /* RegionInferenceEngineTests.swift */; };
 		A595EE4BF00C82366595C1F7 /* BluetoothPermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E7DD25CB38FBFA354E96A7 /* BluetoothPermissionManager.swift */; };
 		A5A189A29EFF605447B51C83 /* NetworkDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5D4B90A5A5AB0FDDD58064 /* NetworkDiagnosticsView.swift */; };
+		5724DD82B95CC1011A224902 /* LANDeviceDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5724DD82B95CC1011A224901 /* LANDeviceDiscovery.swift */; };
+		5724DD82B95CC1011A224906 /* LANDiscoverySubnetEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5724DD82B95CC1011A224905 /* LANDiscoverySubnetEditor.swift */; };
+		5724DD82B95CC1011A224904 /* LANDiscoveryIPv4Field.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5724DD82B95CC1011A224903 /* LANDiscoveryIPv4Field.swift */; };
 		A5FE5B63887565D41E38E84B /* WhatsNewStateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 007DA38B6651BBD8DB28A628 /* WhatsNewStateStore.swift */; };
 		A7DED0BA8720A41165DBE682 /* SignalProcessingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE3D797244183B6335A2079F /* SignalProcessingTests.swift */; };
 		A8FC6307F19E1B9F52EF174F /* GuidanceCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22F45B87A389F1B93C2033C8 /* GuidanceCoordinator.swift */; };
@@ -284,6 +287,7 @@
 		FB0573B42FBBEAE4005F8214 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = FB0573B32FBBEAE4005F8214 /* MCP */; };
 		FB0573C02FBC47CC005F8214 /* Logging.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0573BF2FBC47CC005F8214 /* Logging.swift */; };
 		FB0573C12FBBFC31005F8215 /* ProFeaturePlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0573C02FBBFC31005F8215 /* ProFeaturePlaceholderView.swift */; };
+		BA1C0FFEE11324A0B0600021 /* LANDiscoveryCustomSubnetPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA1C0FFEE11324A0B0600022 /* LANDiscoveryCustomSubnetPreview.swift */; };
 		FB0573C22FBC47F1005F8214 /* CrashReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0573C12FBC47F1005F8214 /* CrashReporter.swift */; };
 		FB0573C422FBBEAE4005F8214 /* Logging in Frameworks */ = {isa = PBXBuildFile; productRef = FB0573C412FBBEAE4005F8214 /* Logging */; };
 		FB23154C304D9B6400619D14 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FB23154A304D9B6300619D14 /* InfoPlist.xcstrings */; };
@@ -620,6 +624,9 @@
 		CC4E5CDD51E5AAD13A105E9B /* FilterParseError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterParseError.swift; sourceTree = "<group>"; };
 		CCA7E4F5DD293F37A39C026F /* SpectrumHeatmapMetalBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpectrumHeatmapMetalBackend.swift; sourceTree = "<group>"; };
 		CD5D4B90A5A5AB0FDDD58064 /* NetworkDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkDiagnosticsView.swift; sourceTree = "<group>"; };
+		5724DD82B95CC1011A224901 /* LANDeviceDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANDeviceDiscovery.swift; sourceTree = "<group>"; };
+		5724DD82B95CC1011A224905 /* LANDiscoverySubnetEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANDiscoverySubnetEditor.swift; sourceTree = "<group>"; };
+		5724DD82B95CC1011A224903 /* LANDiscoveryIPv4Field.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANDiscoveryIPv4Field.swift; sourceTree = "<group>"; };
 		CE0C32825C65EF60D5F72C20 /* WhatsNewSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewSheetView.swift; sourceTree = "<group>"; };
 		CE4891E4CCFF81CDEDCF6410 /* RecommendationReasonCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendationReasonCalculator.swift; sourceTree = "<group>"; };
 		CEBA3ECFED10BE85A929BC5A /* RoamingTestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoamingTestView.swift; sourceTree = "<group>"; };
@@ -660,6 +667,7 @@
 		FB01969030C324B2001B5FDB /* ChristmasThemeAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasThemeAvailabilityTests.swift; sourceTree = "<group>"; };
 		FB0573BF2FBC47CC005F8214 /* Logging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logging.swift; sourceTree = "<group>"; };
 		FB0573C02FBBFC31005F8215 /* ProFeaturePlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProFeaturePlaceholderView.swift; sourceTree = "<group>"; };
+		BA1C0FFEE11324A0B0600022 /* LANDiscoveryCustomSubnetPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANDiscoveryCustomSubnetPreview.swift; sourceTree = "<group>"; };
 		FB0573C12FBC47F1005F8214 /* CrashReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporter.swift; sourceTree = "<group>"; };
 		FB23154A304D9B6300619D14 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		FB2E3B2D2FC5ACDA00D2610E /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
@@ -962,6 +970,9 @@
 			children = (
 				A6525F7B28D835C2F478619B /* DiagnosticGatewayTarget.swift */,
 				CD5D4B90A5A5AB0FDDD58064 /* NetworkDiagnosticsView.swift */,
+				5724DD82B95CC1011A224901 /* LANDeviceDiscovery.swift */,
+				5724DD82B95CC1011A224905 /* LANDiscoverySubnetEditor.swift */,
+				5724DD82B95CC1011A224903 /* LANDiscoveryIPv4Field.swift */,
 			);
 			path = NetworkDiagnostics;
 			sourceTree = "<group>";
@@ -1163,6 +1174,7 @@
 				FB0573BF2FBC47CC005F8214 /* Logging.swift */,
 				FBD329512FC500000057B038 /* MetricKitManager.swift */,
 				FB0573C02FBBFC31005F8215 /* ProFeaturePlaceholderView.swift */,
+				BA1C0FFEE11324A0B0600022 /* LANDiscoveryCustomSubnetPreview.swift */,
 				FBD7B3482FBAED57002C8F5A /* SparkleUpdater.swift */,
 			);
 			path = App;
@@ -1788,6 +1800,9 @@
 			);
 			inputPaths = (
 				"$(SRCROOT)/rust",
+				"$(SRCROOT)/rust/core/src/lib.rs",
+				"$(SRCROOT)/rust/core/src/lan_device_identity.rs",
+				"$(SRCROOT)/rust/core/include/wifi_lens_core.h",
 			);
 			name = "Build Rust Core";
 			outputFileListPaths = (
@@ -1816,6 +1831,7 @@
 				9E2F89530D1114DBFAB705F3 /* WiFiLensApp.swift in Sources */,
 				FBB2CA8E2FC0E14000FC2D2C /* BuildConfig.swift in Sources */,
 				FB0573C12FBBFC31005F8215 /* ProFeaturePlaceholderView.swift in Sources */,
+				BA1C0FFEE11324A0B0600021 /* LANDiscoveryCustomSubnetPreview.swift in Sources */,
 				FB0573C02FBC47CC005F8214 /* Logging.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1948,6 +1964,9 @@
 				44B4066465B4B7A9CC4D8EAE /* NetworkDiagnosticModels.swift in Sources */,
 				4124327E5774707292EDF764 /* DiagnosticGatewayTarget.swift in Sources */,
 				A5A189A29EFF605447B51C83 /* NetworkDiagnosticsView.swift in Sources */,
+				5724DD82B95CC1011A224902 /* LANDeviceDiscovery.swift in Sources */,
+				5724DD82B95CC1011A224906 /* LANDiscoverySubnetEditor.swift in Sources */,
+				5724DD82B95CC1011A224904 /* LANDiscoveryIPv4Field.swift in Sources */,
 				78D81FC200E07928056CD0E1 /* NetworkDiagnosticsViewModel.swift in Sources */,
 				1C42352AAFE5854E0649B9AF /* NetworkFingerprint.swift in Sources */,
 				978A91222B341B7A347E4FDD /* NetworkSnapshot.swift in Sources */,
@@ -2334,7 +2353,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.6;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "WiFi Lens may use Bluetooth to discover nearby BLE devices and analyze signal strength when Bluetooth Analysis is enabled in Settings.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "WiFi Lens uses local networking when you enable its MCP server and when Network Self-Check tests reachability of your configured network proxy. These checks do not collect or transmit your Wi-Fi scan data.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "WiFi Lens uses the local network when you run LAN device discovery, enable the MCP server, or run Network Self-Check for your configured proxy. These checks do not collect or transmit Wi-Fi scan data.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "macOS requires this permission for any app that reads Wi‑Fi network names (SSIDs). WiFi Lens never accesses your GPS coordinates and never logs your location.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2527,7 +2546,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.6;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "WiFi Lens may use Bluetooth to discover nearby BLE devices and analyze signal strength when Bluetooth Analysis is enabled in Settings.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "WiFi Lens uses local networking when you enable its MCP server and when Network Self-Check tests reachability of your configured network proxy. These checks do not collect or transmit your Wi-Fi scan data.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "WiFi Lens uses the local network when you run LAN device discovery, enable the MCP server, or run Network Self-Check for your configured proxy. These checks do not collect or transmit Wi-Fi scan data.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "macOS requires this permission for any app that reads Wi‑Fi network names (SSIDs). WiFi Lens never accesses your GPS coordinates and never logs your location.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (

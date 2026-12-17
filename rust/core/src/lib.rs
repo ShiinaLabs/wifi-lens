@@ -3,6 +3,7 @@
 pub mod channel_occupancy;
 mod channel_quality;
 mod information_elements;
+pub mod lan_device_identity;
 pub mod link_evidence;
 pub mod mac_vendor;
 pub mod network_diagnostic_stages;

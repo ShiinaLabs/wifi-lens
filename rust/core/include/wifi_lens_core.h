@@ -839,4 +839,45 @@ int32_t wifi_lens_mac_vendor_index_lookup(
 
 void wifi_lens_mac_vendor_index_free(WiFiLensMacVendorIndex *index);
 
+#define WIFI_LENS_LAN_KIND_UNKNOWN 0
+#define WIFI_LENS_LAN_KIND_TELEVISION 1
+#define WIFI_LENS_LAN_KIND_NETWORK_GATEWAY 2
+#define WIFI_LENS_LAN_KIND_DESKTOP 3
+#define WIFI_LENS_LAN_KIND_LAPTOP 4
+
+typedef struct WiFiLensLANAppleModel {
+    const char *name;
+    uint32_t kind;
+} WiFiLensLANAppleModel;
+
+/* Apple Companion model field only. The returned name is static or NULL. */
+WiFiLensLANAppleModel wifi_lens_lan_apple_companion_model(const uint8_t *model, size_t model_len);
+
+#define WIFI_LENS_LAN_FP_LINUX_CLAIM 1
+#define WIFI_LENS_LAN_FP_MEDIA 2
+#define WIFI_LENS_LAN_FP_PRINT 4
+#define WIFI_LENS_LAN_FP_APPLE_SIGNAL 8
+#define WIFI_LENS_LAN_FP_ANDROID_TV_SIGNAL 16
+#define WIFI_LENS_LAN_FP_XIAOMI_MEDIA_SIGNAL 32
+#define WIFI_LENS_LAN_FP_UNIX_STACK 1
+#define WIFI_LENS_LAN_FP_WINDOWS_STACK 2
+#define WIFI_LENS_LAN_FP_LINUX_STACK 3
+#define WIFI_LENS_LAN_FP_APPLE_STACK 4
+#define WIFI_LENS_LAN_FP_ANDROID_STACK 5
+#define WIFI_LENS_LAN_FP_MEDIA_DEVICE 2
+#define WIFI_LENS_LAN_FP_PRINT_DEVICE 3
+#define WIFI_LENS_LAN_FP_STREAMING_DEVICE 4
+
+uint8_t wifi_lens_lan_fingerprint(uint8_t reply_ttl, uint8_t observed);
+
+uint8_t wifi_lens_lan_claims_linux_kernel(const uint8_t *server, size_t server_len);
+
+uint32_t wifi_lens_lan_device_kind(
+    const uint8_t *manufacturer,
+    size_t manufacturer_len,
+    const uint8_t *model,
+    size_t model_len,
+    uint8_t declares_internet_gateway
+);
+
 #endif

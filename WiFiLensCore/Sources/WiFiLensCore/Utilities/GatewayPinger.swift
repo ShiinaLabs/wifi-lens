@@ -7,6 +7,11 @@ protocol GatewayProbeProviding: Sendable {
     func probe(target: DiagnosticGatewayTarget, attemptID: UUID) async -> GatewayProbeOutcome
 }
 
+struct GatewayPingSample: Equatable, Sendable {
+    let outcome: GatewayProbeOutcome
+    var replyTTL: UInt8? = nil
+}
+
 actor GatewayPinger {
     private static let totalTimeout: Duration = .milliseconds(1500)
     private let performPing: @Sendable (String, PingConfig) async throws -> PingResult
@@ -39,18 +44,22 @@ actor GatewayPinger {
     }
 
     func probe(host: String, attemptID: UUID) async -> GatewayProbeOutcome {
-        await probe(host: host, interface: nil)
+        await sample(host: host, interface: nil).outcome
     }
 
     func probe(target: DiagnosticGatewayTarget, attemptID: UUID) async -> GatewayProbeOutcome {
-        guard interfaceIndex(target.interfaceName) == target.interfaceIndex else {
-            return .executionFailed
-        }
-        return await probe(host: target.address, interface: target.interfaceName)
+        await sample(target: target).outcome
     }
 
-    private func probe(host: String, interface: String?) async -> GatewayProbeOutcome {
-        guard !Task.isCancelled else { return .cancelled }
+    func sample(target: DiagnosticGatewayTarget) async -> GatewayPingSample {
+        guard interfaceIndex(target.interfaceName) == target.interfaceIndex else {
+            return GatewayPingSample(outcome: .executionFailed)
+        }
+        return await sample(host: target.address, interface: target.interfaceName)
+    }
+
+    private func sample(host: String, interface: String?) async -> GatewayPingSample {
+        guard !Task.isCancelled else { return GatewayPingSample(outcome: .cancelled) }
         let config = PingConfig(
             count: 1,
             interval: 0,
@@ -58,27 +67,32 @@ actor GatewayPinger {
             interface: interface
         )
         let performPing = self.performPing
-        return await withTaskGroup(of: GatewayProbeOutcome.self) { group in
+        return await withTaskGroup(of: GatewayPingSample.self) { group in
             group.addTask {
                 do {
                     let result = try await performPing(host, config)
-                    guard let response = result.responses.first else { return .executionFailed }
-                    guard let seconds = response.rtt else { return .noReply }
-                    guard seconds.isFinite, seconds >= 0 else { return .executionFailed }
-                    return .replied(milliseconds: seconds * 1000)
+                    guard let response = result.responses.first else { return GatewayPingSample(outcome: .executionFailed) }
+                    guard let seconds = response.rtt else {
+                        // MiniFTR also returns an empty RTT for a packet it could not send.
+                        let outcome: GatewayProbeOutcome = result.statistics.sent > 0 ? .noReply : .executionFailed
+                        return GatewayPingSample(outcome: outcome)
+                    }
+                    guard seconds.isFinite, seconds >= 0 else { return GatewayPingSample(outcome: .executionFailed) }
+                    let ttl = response.ttl.flatMap { UInt8(exactly: $0) }.flatMap { $0 > 0 ? $0 : nil }
+                    return GatewayPingSample(outcome: .replied(milliseconds: seconds * 1000), replyTTL: ttl)
                 } catch {
-                    return Task.isCancelled ? .cancelled : .executionFailed
+                    return GatewayPingSample(outcome: Task.isCancelled ? .cancelled : .executionFailed)
                 }
             }
             group.addTask {
                 do {
                     try await Task.sleep(for: Self.totalTimeout)
-                    return .localTimeout
+                    return GatewayPingSample(outcome: .localTimeout)
                 } catch {
-                    return .cancelled
+                    return GatewayPingSample(outcome: .cancelled)
                 }
             }
-            let outcome = await group.next() ?? .executionFailed
+            let outcome = await group.next() ?? GatewayPingSample(outcome: .executionFailed)
             group.cancelAll()
             return outcome
         }

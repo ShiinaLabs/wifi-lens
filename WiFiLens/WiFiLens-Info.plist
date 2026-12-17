@@ -8,6 +8,23 @@
 	<string>https://github.com/ShiinaLabs/wifi-lens/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>DUcvL7RzZrjRBNr+lIn15cbk0Uvm4SboSpvlz9H2z5g=</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ipps._tcp</string>
+		<string>_ipp._tcp</string>
+		<string>_airplay._tcp</string>
+		<string>_raop._tcp</string>
+		<string>_googlecast._tcp</string>
+		<string>_companion-link._tcp</string>
+		<string>_apple-mobdev2._tcp</string>
+		<string>_remotepairing._tcp</string>
+		<string>_androidtvremote2._tcp</string>
+		<string>_airkan._tcp</string>
+		<string>_hap._tcp</string>
+		<string>_shelly._tcp</string>
+		<string>_esphomelib._tcp</string>
+		<string>_smb._tcp</string>
+	</array>
 	<!-- Scoped ATS exception: Network Self-Check uses Microsoft's authoritative NCSI endpoint (HTTP-only) for captive-portal/proxy detection. WiFi Lens does not intentionally transmit user data; the endpoint is used only for connectivity verification. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

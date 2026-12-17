@@ -7,6 +7,7 @@ public enum SidebarPage: String, CaseIterable, Sendable {
     case channels
     case interfaces
     case networkDiagnostics
+    case lanDeviceDiscovery
     case targetedDiagnostics
     case wifiCallingTest
     case roaming
@@ -22,7 +23,7 @@ public enum SidebarPage: String, CaseIterable, Sendable {
     public var requiresLocationAuthorization: Bool {
         switch self {
         case .overview, .settings, .bleScanner, .timeline, .networkExperience, .problemHistory, .statistics, .insights,
-            .networkDiagnostics, .targetedDiagnostics, .wifiCallingTest:
+            .networkDiagnostics, .lanDeviceDiscovery, .targetedDiagnostics, .wifiCallingTest:
             false
         case .spectrum, .channels, .interfaces, .roaming, .apRadar:
             true
@@ -32,7 +33,7 @@ public enum SidebarPage: String, CaseIterable, Sendable {
     public var requiresWiFi: Bool {
         switch self {
         case .overview, .settings, .bleScanner, .timeline, .networkExperience, .problemHistory, .statistics, .insights,
-            .networkDiagnostics, .targetedDiagnostics, .wifiCallingTest:
+            .networkDiagnostics, .lanDeviceDiscovery, .targetedDiagnostics, .wifiCallingTest:
             false
         case .spectrum, .channels, .interfaces, .roaming, .apRadar:
             true
@@ -47,6 +48,8 @@ public enum SidebarPage: String, CaseIterable, Sendable {
         case .interfaces: String(localized: "nav.interfaces", comment: "Interfaces sidebar navigation item")
         case .networkDiagnostics:
             String(localized: "nav.network_diagnostics", comment: "Network Self-Check sidebar navigation item")
+        case .lanDeviceDiscovery:
+            String(localized: "lan_discovery.title", comment: "LAN Devices page title")
         case .targetedDiagnostics:
             String(localized: "nav.targeted_diagnostics", comment: "Targeted diagnostics sidebar navigation item")
         case .wifiCallingTest:
@@ -72,6 +75,7 @@ public enum SidebarPage: String, CaseIterable, Sendable {
         case .channels: "chart.bar.fill"
         case .interfaces: "cable.connector"
         case .networkDiagnostics: "stethoscope"
+        case .lanDeviceDiscovery: "desktopcomputer.and.macbook"
         case .targetedDiagnostics: "scope"
         case .wifiCallingTest: "wifi"
         case .roaming: "arrow.triangle.swap"
@@ -97,6 +101,8 @@ public enum SecondaryToolbarItemID: String, Hashable, Sendable {
     case interfacesSimple = "interfaces-simple"
     case interfacesDetails = "interfaces-details"
     case interfacesMonitor = "interfaces-monitor"
+    case lanDiscoveryCurrent = "lan-discovery-current"
+    case lanDiscoveryCustom = "lan-discovery-custom"
     case spectrumLive = "spectrum-live"
     case spectrumRecording = "spectrum-recording"
     case networkExperienceReliability = "network-experience-reliability"
@@ -137,7 +143,8 @@ public struct SecondaryToolbarDescriptor: Equatable, Sendable {
         _ page: SidebarPage,
         spectrum: SecondaryToolbarDescriptor = .spectrum(recordingLocked: true),
         timeline: SecondaryToolbarDescriptor? = nil,
-        networkExperience: SecondaryToolbarDescriptor? = nil
+        networkExperience: SecondaryToolbarDescriptor? = nil,
+        customLANDiscoveryLocked: Bool = true
     ) -> Self? {
         switch page {
         case .channels:
@@ -169,6 +176,19 @@ public struct SecondaryToolbarDescriptor: Equatable, Sendable {
                         title: String(localized: "interfaces.mode.monitor", comment: "Throughput monitor view mode")),
                 ],
                 defaultSelection: .interfacesSimple
+            )
+        case .lanDeviceDiscovery:
+            Self(
+                items: [
+                    SecondaryToolbarItem(
+                        id: .lanDiscoveryCurrent,
+                        title: String(localized: "channels.mode.simple", comment: "Simple mode for current network discovery")),
+                    SecondaryToolbarItem(
+                        id: .lanDiscoveryCustom,
+                        title: String(localized: "lan_discovery.toolbar.custom", comment: "Short title for custom scan mode in the toolbar"),
+                        isLocked: customLANDiscoveryLocked),
+                ],
+                defaultSelection: .lanDiscoveryCurrent
             )
         case .spectrum:
             spectrum

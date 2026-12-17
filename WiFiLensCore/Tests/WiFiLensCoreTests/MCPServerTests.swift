@@ -39,6 +39,140 @@ import Testing
         #expect(MCPServer.frameBody(Data(), contentLength: MCPServer.maximumRequestBodyLength + 1) == .invalid)
     }
 
+    @Test(arguments: ["Host:127.0.0.1:28461", "HOST: LOCALHOST:28461", "Host:\tlocalhost:28461 \t"])
+    func httpHeaderParserAcceptsOptionalWhitespace(_ host: String) throws {
+        let lines = [host, "Content-Length:12", "Accept: application/json"]
+        let headers = try #require(MCPServer.parseHTTPHeaders(lines[...]))
+        #expect(MCPServer.allowsInventoryAuthority(headers: headers, port: 28461))
+        let request = HTTPRequest(method: "POST", headers: headers)
+        #expect(OriginValidator.localhost(port: 28461).validate(request, context: .init(httpMethod: "POST")) == nil)
+        #expect(headers["content-length"] == "12")
+        #expect(headers["accept"] == "application/json")
+    }
+
+    @Test(arguments: [
+        ["Host:127.0.0.1:28461", "host:127.0.0.1:28461"],
+        ["Origin:", "origin:"],
+        ["Content-Length:12", "content-length:12"],
+        ["Host :127.0.0.1:28461"],
+        [" Host:127.0.0.1:28461"],
+        ["discarded header"],
+    ])
+    func httpHeaderParserRejectsAmbiguousAndMalformedLines(_ lines: [String]) {
+        #expect(MCPServer.parseHTTPHeaders(lines[...]) == nil)
+    }
+
+    @Test(arguments: ["null", "true", "1.5", "{}", "[]"])
+    func httpAdmissionRejectsInvalidCallIDs(_ id: String) {
+        let json = "{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":\(id)}"
+        #expect(admitPOST(json) == .invalidRequest)
+    }
+
+    @Test(arguments: [
+        #"{"jsonrpc":"2.0","method":"ping"}"#,
+        #"{"jsonrpc":"2.0","method":"notifications/initialized","id":1}"#,
+        #"{"jsonrpc":"2.0","id":1,"id":1,"method":"ping"}"#,
+        #"{"jsonrpc":"2.0","id":1,"i\u0064":1,"method":"ping"}"#,
+        #"{"jsonrpc":"2.0","id":1,"method":"ping","method":"ping"}"#,
+        #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"example","name":"example"}}"#,
+        #"{"jsonrpc":"2.0","id":1,"method":"ping","result":{}}"#,
+    ])
+    func httpAdmissionRejectsAmbiguousOrUnaddressableMethods(_ json: String) {
+        #expect(admitPOST(json) == .invalidRequest)
+    }
+
+    @Test func httpAdmissionDistinguishesRequestsNotificationsAndResponses() {
+        let valid = #"{"jsonrpc":"2.0","id":7,"method":"ping"}"#
+        let quoted = #"{"jsonrpc":"2.0","id":"7","method":"ping"}"#
+        let emptyString = #"{"jsonrpc":"2.0","id":"","method":"ping"}"#
+        let notification = #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#
+        let response = #"{"jsonrpc":"2.0","id":7,"result":{}}"#
+        #expect(admitPOST(valid) == .forward(requestID: "7"))
+        #expect(admitPOST(quoted) == .forward(requestID: "7"))
+        #expect(admitPOST(emptyString) == .forward(requestID: ""))
+        #expect(admitPOST(notification) == .forward(requestID: nil))
+        #expect(admitPOST(response) == .forward(requestID: nil))
+    }
+
+    @Test func httpAdmissionChecksTheActualInventoryRequestAuthority() {
+        let json = #"{"jsonrpc":"2.0","id":"example","method":"tools/call","params":{"name":"scan_lan_devices","arguments":{}}}"#
+        let local = ["host": "127.0.0.1:28461"]
+        #expect(admitPOST(json, headers: local) == .forward(requestID: "example"))
+        #expect(admitPOST(json, headers: ["host": "127.0.0.1:28462"]) == .localAuthorityRequired)
+        #expect(admitPOST(json) == .localAuthorityRequired)
+        #expect(admitPOST(json, headers: local.merging(["origin": "http://localhost"]) { _, new in new })
+            == .localAuthorityRequired)
+        let snapshot = #"{"jsonrpc":"2.0","id":"example","method":"tools/call","params":{"name":"get_scan_metadata"}}"#
+        #expect(admitPOST(snapshot, headers: local) == .forward(requestID: "example"))
+    }
+
+    private func admitPOST(_ json: String, headers: [String: String] = [:]) -> MCPServer.HTTPAdmission {
+        MCPServer.admitHTTPRequest(HTTPRequest(method: "POST", headers: headers, body: Data(json.utf8)), port: 28461)
+    }
+
+    @Test func capabilitiesAdvertiseToolsWithoutChangeNotifications() {
+        let tools = MCPServer.advertisedCapabilities.tools
+        #expect(tools != nil)
+        #expect(tools?.listChanged == nil)
+    }
+
+    @Test @MainActor func inventoryToolListSurvivesWindowRegistrationAndRemoval() async throws {
+        let server = MCPServer(supportsLANInventory: true)
+        let stub = InventoryStub()
+        let name = "scan_lan_devices"
+        let headers = ["host": "127.0.0.1:28461"]
+        let initialList = MCPServer().advertisedToolNames + [name]
+
+        #expect(server.advertisedToolNames == initialList)
+        let before = await server.dispatchToolCall(name: name, arguments: nil, httpHeaders: headers, port: 28461)
+        #expect(before.isError == true)
+        #expect((resultJSON(from: before) as? [String: Any])?["status"] as? String == "unavailable")
+
+        server.inventoryProvider = { stub.provide() }
+        #expect(server.advertisedToolNames == initialList)
+        let registered = await server.dispatchToolCall(name: name, arguments: [:], httpHeaders: headers, port: 28461)
+        #expect(registered.isError == false)
+        let run = try #require(resultJSON(from: registered) as? [String: Any])
+        #expect(run["status"] as? String == "completed")
+        #expect(run["runID"] as? String == stub.runID.uuidString)
+        #expect(stub.invocations == 1)
+
+        server.inventoryProvider = nil
+        #expect(server.advertisedToolNames == initialList)
+        let after = await server.dispatchToolCall(name: name, arguments: nil, httpHeaders: headers, port: 28461)
+        #expect(after.isError == true)
+        let missing = try #require(resultJSON(from: after) as? [String: Any])
+        #expect(missing["status"] as? String == "unavailable")
+        #expect(missing["runID"] == nil)
+        #expect(stub.invocations == 1)
+    }
+
+    @Test @MainActor func unsupportedEditionCannotDispatchInventoryWithAnInstalledProvider() async {
+        let server = MCPServer()
+        let stub = InventoryStub()
+        server.inventoryProvider = { stub.provide() }
+        let name = "scan_lan_devices"
+
+        #expect(server.advertisedToolNames == [
+            "scan_networks", "get_network_detail", "get_channel_occupancy", "get_scan_metadata",
+        ])
+        let result = await server.dispatchToolCall(
+            name: name, arguments: nil, httpHeaders: ["host": "127.0.0.1:28461"], port: 28461)
+        #expect(result.isError == true)
+        #expect(resultText(from: result) == "Unknown tool: \(name)")
+        #expect(stub.invocations == 0)
+    }
+
+    @MainActor private final class InventoryStub {
+        let runID = UUID()
+        private(set) var invocations = 0
+
+        func provide() -> MCPInventoryResult {
+            invocations += 1
+            return .init(status: "completed", runID: runID, observedCount: 0, rows: [])
+        }
+    }
+
     private func makeNetwork(
         ssid: String? = "TestNet",
         bssid: String = "aa:bb:cc:dd:ee:ff",
@@ -357,7 +491,8 @@ import Testing
         let prompt = MCPServer.setupPrompt(port: UInt16(AppEnvironment.current.defaultMCPPort))
 
         #expect(prompt.contains("Streamable HTTP"))
-        #expect(prompt.lowercased().contains("read-only"))
+        #expect(prompt.contains("Read Wi-Fi scan snapshots"))
+        #expect(prompt.contains("on-demand local diagnostics"))
         #expect(prompt.contains("127.0.0.1"))
         #expect(prompt.contains("Preserve every other setting"))
         #expect(prompt.contains("Do not expose this server"))

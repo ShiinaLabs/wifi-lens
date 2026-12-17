@@ -556,6 +556,8 @@ private struct OSSPermissionGuide: View {
                         }
                     }
                 }
+                Divider()
+                WiFiLensFirewallDiscoveryGuideRow()
             }
         } footer: {
             Button(copy(checking ? "permission_guide.checking" : "permission_guide.check")) {

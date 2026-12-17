@@ -160,6 +160,14 @@ private struct AppRootView: View {
 
     private var selectedPage: SidebarPage { sceneState.selectedPage }
 
+    private var lanCustomSubnetPreview: AnyView? {
+        #if PRO
+            nil
+        #else
+            AnyView(LANDiscoveryCustomSubnetPreview(hostWindow: hostWindow))
+        #endif
+    }
+
     #if PRO_STATIC_CAPTURE
         private var networkDiagnosticsRunButtonTarget: AnyView? {
             AnyView(Color.clear.captureDemoCursorTarget("network-self-check-run"))
@@ -186,7 +194,8 @@ private struct AppRootView: View {
             page,
             spectrum: EditionAssemblyProvider.configuration.spectrumToolbarDescriptor,
             timeline: EditionAssemblyProvider.configuration.timelineToolbarDescriptor,
-            networkExperience: EditionAssemblyProvider.configuration.networkExperienceToolbarDescriptor
+            networkExperience: EditionAssemblyProvider.configuration.networkExperienceToolbarDescriptor,
+            customLANDiscoveryLocked: !EditionAssemblyProvider.configuration.capabilities.contains(.customLANDiscovery)
         )
     }
 
@@ -288,6 +297,16 @@ private struct AppRootView: View {
                     descriptor: secondaryToolbarDescriptor(for: .interfaces)!,
                     selection: $secondaryToolbarSelections.interfaces
                 )
+            case .lanDeviceDiscovery:
+                if let descriptor = secondaryToolbarDescriptor(for: .lanDeviceDiscovery) {
+                    SecondaryToolbarCapsule(
+                        descriptor: descriptor,
+                        selection: Binding(
+                            get: { sceneState.lanDeviceDiscovery.toolbarSelection },
+                            set: { sceneState.lanDeviceDiscovery.toolbarSelection = $0 }
+                        )
+                    )
+                }
             case .spectrum:
                 SecondaryToolbarCapsule(
                     descriptor: secondaryToolbarDescriptor(for: .spectrum)!,
@@ -423,6 +442,17 @@ private struct AppRootView: View {
                             ProDemoLaunch.reportStaticCapturePageReady(for: ProDemoLaunch.networkSelfCheckScenario)
                         }
                     #endif
+
+                    LANDeviceDiscoveryPage(
+                        state: sceneState.lanDeviceDiscovery,
+                        allowsCustomSubnet: EditionAssemblyProvider.configuration.capabilities
+                            .contains(.customLANDiscovery),
+                        customSubnetPreview: lanCustomSubnetPreview
+                    )
+                    .opacity(selectedPage == .lanDeviceDiscovery ? 1 : 0)
+                    .allowsHitTesting(selectedPage == .lanDeviceDiscovery)
+                    .accessibilityHidden(selectedPage != .lanDeviceDiscovery)
+                    .accessibilityIdentifier("page-lanDeviceDiscovery")
 
                     EditionAppShell.roamingPageContent {
                         RoamingTestView(viewModel: roamingViewModel)
@@ -1009,6 +1039,7 @@ private struct WindowAccessor: NSViewRepresentable {
 final class MainWindowSceneState {
     let id: UUID
     let editionWindowState: AnyObject
+    let lanDeviceDiscovery = LANDeviceDiscoveryWindowState()
     var selectedPage: SidebarPage
 
     init(
@@ -1618,10 +1649,13 @@ private final class AppRuntime {
         let databaseSummary = database?.summary
         macVendorDatabaseSummary = databaseSummary
         let observationRuntime = configuration.shellHooks.makeObservationRuntime(WiFiObservationStore.shared)
+        let supportsLANInventory = configuration.capabilities.contains(.customLANDiscovery)
+            && !EditionAppShell.isControlledDemoSession && !UITestMode.isActive
         let scannerViewModel = ScannerViewModel(
             observationRuntime: observationRuntime,
             vendorResolver: vendorResolver,
-            requiresLiveWiFiAuthorization: configuration.requiresLiveWiFiAuthorization
+            requiresLiveWiFiAuthorization: configuration.requiresLiveWiFiAuthorization,
+            supportsLANInventory: supportsLANInventory
         )
         viewModel = scannerViewModel
         roamingViewModel = configuration.shellHooks.makeRoamingViewModel(scannerViewModel)
@@ -2386,6 +2420,8 @@ struct WiFiLensApp: App {
                 EditionAssemblyProvider.configuration.shellHooks.mainWindowDidBecomeActive(windowID)
             },
             onClose: { windowID in
+                startup.runtime?.viewModel.unregisterMCPInventory(sceneState.lanDeviceDiscovery)
+                sceneState.lanDeviceDiscovery.endWindowSession()
                 EditionAssemblyProvider.configuration.guidanceCoordinator.closeInvitationHost(forHostID: windowID)
                 routeResources.release(windowID: windowID)
                 EditionAssemblyProvider.configuration.shellHooks.mainWindowWillClose(windowID)
@@ -2393,6 +2429,10 @@ struct WiFiLensApp: App {
             }
         )
         guard registration.isAccepted else { return }
+        if EditionAssemblyProvider.configuration.capabilities.contains(.customLANDiscovery),
+            !EditionAppShell.isControlledDemoSession, !UITestMode.isActive {
+            startup.runtime?.viewModel.registerMCPInventory(sceneState.lanDeviceDiscovery)
+        }
 
         guard pendingResolvedMainWindowFocus else { return }
 

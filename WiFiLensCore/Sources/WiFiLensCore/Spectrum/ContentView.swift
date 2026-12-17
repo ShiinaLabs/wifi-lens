@@ -258,17 +258,24 @@ private struct SpectrumDashboardSplitLayout: View {
     }
 }
 
+enum SpectrumDividerAppearance {
+    static let visibleThickness: CGFloat = 1
+    static let hitThickness: CGFloat = 36
+    static let idle = Color.secondary.opacity(0.24)
+    static let highlighted = Color.accentColor.opacity(0.72)
+}
+
 @MainActor
-private struct SpectrumSplitter: SplitDivider {
+struct SpectrumSplitter: SplitDivider {
     @ObservedObject var styling: SplitStyling
     @State private var isHovering = false
 
     init() {
         styling = SplitStyling(
-            color: .secondary.opacity(0.24),
+            color: SpectrumDividerAppearance.idle,
             inset: 0,
-            visibleThickness: 1,
-            invisibleThickness: 36
+            visibleThickness: SpectrumDividerAppearance.visibleThickness,
+            invisibleThickness: SpectrumDividerAppearance.hitThickness
         )
     }
 
@@ -276,7 +283,7 @@ private struct SpectrumSplitter: SplitDivider {
         ZStack {
             Color.clear
             Rectangle()
-                .fill(isHovering ? Color.accentColor.opacity(0.72) : styling.color)
+                .fill(isHovering ? SpectrumDividerAppearance.highlighted : styling.color)
                 .frame(maxWidth: .infinity)
                 .frame(height: styling.visibleThickness)
         }

@@ -630,7 +630,8 @@ public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
     public static let responseTimeoutSeconds: TimeInterval = 15
 
     public static func check() async -> Self {
-        guard let network = SCDynamicStoreCopyValue(nil, "State:/Network/Global/IPv4" as CFString)
+        guard !Task.isCancelled,
+            let network = SCDynamicStoreCopyValue(nil, "State:/Network/Global/IPv4" as CFString)
                 as? [String: Any],
             let router = network["Router"] as? String,
             let address = IPv4Address(router)
@@ -639,14 +640,10 @@ public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
         // Connect a UDP endpoint without sending data (Apple TN3179). A
         // generic route failure or a timeout is not evidence of denial.
         let connection = NWConnection(host: .ipv4(address), port: 9, using: .udp)
-        let queue = DispatchQueue(label: "WiFiLens.localNetworkPermission")
-        return await withCheckedContinuation { continuation in
-            let finish: @Sendable (Self) -> Void = { result in
-                guard connection.stateUpdateHandler != nil else { return }
-                connection.stateUpdateHandler = nil
-                connection.cancel()
-                continuation.resume(returning: result)
-            }
+        let failureEvidence: @Sendable () -> Self = {
+            connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .blocked : .unverified
+        }
+        return await check(start: { queue, finish in
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
@@ -659,7 +656,7 @@ public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
                     // unanswered. Keep the same connection alive for .ready.
                     break
                 case .failed:
-                    finish(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .blocked : .unverified)
+                    finish(failureEvidence())
                 case .cancelled:
                     finish(.unverified)
                 default:
@@ -667,9 +664,71 @@ public enum LocalNetworkPermissionEvidence: String, Codable, Sendable {
                 }
             }
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + responseTimeoutSeconds) {
-                finish(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .blocked : .unverified)
+        }, stop: {
+            connection.stateUpdateHandler = nil
+            connection.cancel()
+        }, evidenceOnTimeout: failureEvidence)
+    }
+
+    static func check(
+        timeout: TimeInterval = responseTimeoutSeconds,
+        start: @escaping @Sendable (DispatchQueue, @escaping @Sendable (Self) -> Void) -> Void,
+        stop: @escaping @Sendable () -> Void,
+        evidenceOnTimeout: @escaping @Sendable () -> Self
+    ) async -> Self {
+        let check = LocalNetworkPermissionCheck(queue: DispatchQueue(label: "WiFiLens.localNetworkPermission"), stop: stop)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                check.queue.async {
+                    check.start(continuation: continuation, timeout: timeout, start: start, evidenceOnTimeout: evidenceOnTimeout)
+                }
             }
+        } onCancel: {
+            check.queue.async { check.finish(.unverified) }
         }
+    }
+}
+
+/// One serial owner for registration, timeout, connection callbacks and cancellation.
+private final class LocalNetworkPermissionCheck: @unchecked Sendable {
+    let queue: DispatchQueue
+    private let stop: @Sendable () -> Void
+    private var continuation: CheckedContinuation<LocalNetworkPermissionEvidence, Never>?
+    private var timer: (any DispatchSourceTimer)?
+    private var finished = false
+
+    init(queue: DispatchQueue, stop: @escaping @Sendable () -> Void) {
+        self.queue = queue
+        self.stop = stop
+    }
+
+    func start(
+        continuation: CheckedContinuation<LocalNetworkPermissionEvidence, Never>, timeout: TimeInterval,
+        start: @Sendable (DispatchQueue, @escaping @Sendable (LocalNetworkPermissionEvidence) -> Void) -> Void,
+        evidenceOnTimeout: @escaping @Sendable () -> LocalNetworkPermissionEvidence
+    ) {
+        // The cancellation handler can run before the operation registers.
+        guard !finished else { continuation.resume(returning: .unverified); return }
+        self.continuation = continuation
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + timeout)
+        timer.setEventHandler { [weak self] in self?.finish(evidenceOnTimeout()) }
+        self.timer = timer
+        timer.resume()
+        start(queue) { [weak self] evidence in
+            guard let self else { return }
+            self.queue.async { self.finish(evidence) }
+        }
+    }
+
+    func finish(_ evidence: LocalNetworkPermissionEvidence) {
+        guard !finished else { return }
+        finished = true
+        timer?.cancel()
+        timer = nil
+        guard let continuation else { return }
+        self.continuation = nil
+        stop()
+        continuation.resume(returning: evidence)
     }
 }
