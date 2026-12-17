@@ -28,8 +28,6 @@
 	<!-- Scoped ATS exception: Network Self-Check uses Microsoft's authoritative NCSI endpoint (HTTP-only) for captive-portal/proxy detection. WiFi Lens does not intentionally transmit user data; the endpoint is used only for connectivity verification. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>www.msftconnecttest.com</key>

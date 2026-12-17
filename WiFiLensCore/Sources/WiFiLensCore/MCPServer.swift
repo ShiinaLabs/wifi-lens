@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import Logging
 import MCP
@@ -68,6 +69,17 @@ final class MCPServer: @unchecked Sendable {
         case complete(Data)
         case needsMore(Int)
         case invalid
+    }
+
+    enum HTTPAdmission: Equatable {
+        case forward(requestID: String?)
+        case invalidRequest
+        case localAuthorityRequired
+    }
+
+    private struct HTTPIngress: Sendable {
+        let transport: StatelessHTTPServerTransport
+        let port: UInt16
     }
 
     private static let logger = Logger(label: "mcp")
@@ -170,8 +182,9 @@ final class MCPServer: @unchecked Sendable {
         }
         params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: endpointPort)
         listener = try NWListener(using: params)
+        let ingress = HTTPIngress(transport: transport, port: listeningPort)
         listener?.newConnectionHandler = { [weak self] conn in
-            self?.handle(conn, transport: transport)
+            self?.handle(conn, ingress: ingress)
         }
         listener?.start(queue: .global(qos: .utility))
         isRunning = true
@@ -301,7 +314,7 @@ final class MCPServer: @unchecked Sendable {
             Add or update an MCP server entry named "\(serverName)" with these properties:
             - Transport: Streamable HTTP
             - URL: \(url)
-            - Purpose: Read-only access to local Wi-Fi scan data exposed by \(AppEnvironment.current.displayName).
+            - Purpose: Read Wi-Fi scan snapshots and use any on-demand local diagnostics advertised by \(AppEnvironment.current.displayName).
 
             Use this client's native configuration format. Preserve every other setting and MCP server.
             Do not expose this server through LAN, tunneling, or public networking. It must stay bound to 127.0.0.1.
@@ -313,13 +326,13 @@ final class MCPServer: @unchecked Sendable {
 
     // MARK: - HTTP adapter (NWListener → StatelessHTTPServerTransport)
 
-    private func handle(_ conn: NWConnection, transport: StatelessHTTPServerTransport) {
+    private func handle(_ conn: NWConnection, ingress: HTTPIngress) {
         conn.start(queue: .global(qos: .utility))
-        receiveRequest(conn, transport: transport, accumulated: Data())
+        receiveRequest(conn, ingress: ingress, accumulated: Data())
     }
 
     private func receiveRequest(
-        _ conn: NWConnection, transport: StatelessHTTPServerTransport, accumulated: Data
+        _ conn: NWConnection, ingress: HTTPIngress, accumulated: Data
     ) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, error in
             guard let self, error == nil, let data else {
@@ -331,7 +344,7 @@ final class MCPServer: @unchecked Sendable {
 
             guard let headerEnd = buf.range(of: Data("\r\n\r\n".utf8)) else {
                 if buf.count < 65536 {
-                    self.receiveRequest(conn, transport: transport, accumulated: buf)
+                    self.receiveRequest(conn, ingress: ingress, accumulated: buf)
                 } else {
                     conn.cancel()
                 }
@@ -358,21 +371,11 @@ final class MCPServer: @unchecked Sendable {
             let method = parts[0]
             let path = parts[1]
 
-            var headers: [String: String] = [:]
-            var ambiguousAuthority = false
-            for line in lines.dropFirst() {
-                let colonIdx = line.firstIndex(of: ":") ?? line.startIndex
-                let key = String(line[..<colonIdx]).lowercased()
-                let valStart = line.index(colonIdx, offsetBy: 1)
-                let value =
-                    valStart < line.endIndex
-                    ? String(line[line.index(after: valStart)...]).trimmingCharacters(in: .whitespaces)
-                    : ""
-                if (key == "host" || key == "origin") && headers[key] != nil { ambiguousAuthority = true }
-                headers[key] = value
+            guard let headers = Self.parseHTTPHeaders(lines.dropFirst()) else {
+                conn.send(content: Self.serialize(statusCode: 400, body: Data("Bad Request".utf8)),
+                    completion: .contentProcessed { _ in conn.cancel() })
+                return
             }
-            // Invalid/ambiguous authority can never authorize an active tool.
-            if ambiguousAuthority { headers["host"] = "" }
 
             let contentLength: Int
             switch Self.parseContentLength(headers["content-length"]) {
@@ -391,10 +394,10 @@ final class MCPServer: @unchecked Sendable {
             switch Self.frameBody(bodySoFar, contentLength: contentLength) {
             case .complete(let body):
                 self.processRequest(
-                    conn, transport: transport, method: method, path: path, headers: headers, body: body)
+                    conn, ingress: ingress, method: method, path: path, headers: headers, body: body)
             case .needsMore:
                 self.receiveBody(
-                    conn, transport: transport, method: method, path: path,
+                    conn, ingress: ingress, method: method, path: path,
                     headers: headers, bodySoFar: bodySoFar, contentLength: contentLength)
             case .invalid:
                 conn.cancel()
@@ -403,14 +406,14 @@ final class MCPServer: @unchecked Sendable {
     }
 
     private func receiveBody(
-        _ conn: NWConnection, transport: StatelessHTTPServerTransport,
+        _ conn: NWConnection, ingress: HTTPIngress,
         method: String, path: String, headers: [String: String],
         bodySoFar: Data, contentLength: Int
     ) {
         guard case .needsMore(let remaining) = Self.frameBody(bodySoFar, contentLength: contentLength) else {
             if case .complete(let body) = Self.frameBody(bodySoFar, contentLength: contentLength) {
                 processRequest(
-                    conn, transport: transport, method: method, path: path,
+                    conn, ingress: ingress, method: method, path: path,
                     headers: headers, body: body)
             } else {
                 conn.cancel()
@@ -431,11 +434,11 @@ final class MCPServer: @unchecked Sendable {
             switch Self.frameBody(full, contentLength: contentLength) {
             case .complete(let body):
                 self.processRequest(
-                    conn, transport: transport, method: method, path: path,
+                    conn, ingress: ingress, method: method, path: path,
                     headers: headers, body: body)
             case .needsMore:
                 self.receiveBody(
-                    conn, transport: transport, method: method, path: path,
+                    conn, ingress: ingress, method: method, path: path,
                     headers: headers, bodySoFar: full, contentLength: contentLength)
             case .invalid:
                 conn.cancel()
@@ -443,9 +446,33 @@ final class MCPServer: @unchecked Sendable {
         }
     }
 
+    static func parseHTTPHeaders(_ lines: ArraySlice<String>) -> [String: String]? {
+        let whitespace = CharacterSet(charactersIn: " \t")
+        let punctuation = "!#$%&'*+-.^_`|~".utf8
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":"), colon != line.startIndex else { return nil }
+            let name = line[..<colon]
+            guard name.utf8.allSatisfy({
+                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || punctuation.contains($0)
+            }) else { return nil }
+
+            let key = name.lowercased()
+            if headers[key] != nil && (key == "host" || key == "origin" || key == "content-length") {
+                return nil
+            }
+            let value = line[line.index(after: colon)...]
+            guard value.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) }) else { return nil }
+            let trimmed = value.trimmingCharacters(in: whitespace)
+            // DNS hostnames are case-insensitive; the SDK validator matches literals.
+            headers[key] = key == "host" ? trimmed.lowercased() : trimmed
+        }
+        return headers
+    }
+
     static func allowsInventoryAuthority(headers: [String: String], port: UInt16) -> Bool {
-        headers["origin"] == nil &&
-            (headers["host"] == "127.0.0.1:\(port)" || headers["host"] == "localhost:\(port)")
+        let host = headers["host"]?.lowercased()
+        return headers["origin"] == nil && (host == "127.0.0.1:\(port)" || host == "localhost:\(port)")
     }
 
     static func parseContentLength(_ header: String?) -> Result<Int, ContentLengthFailure> {
@@ -468,14 +495,153 @@ final class MCPServer: @unchecked Sendable {
         return .complete(Data(body.prefix(contentLength)))
     }
 
+    static func admitHTTPRequest(_ request: HTTPRequest, port: UInt16) -> HTTPAdmission {
+        guard request.method.uppercased() == "POST" else { return .forward(requestID: nil) }
+        guard let body = request.body, let message = classifyPOST(body) else { return .invalidRequest }
+        switch message {
+        case .unbound:
+            return .forward(requestID: nil)
+        case .request(let id, let isInventory):
+            // Vet the actual ingress headers before any SDK context lookup by ID.
+            guard !isInventory || allowsInventoryAuthority(headers: request.headers, port: port) else {
+                return .localAuthorityRequired
+            }
+            return .forward(requestID: id)
+        }
+    }
+
     static func requestIDForReservation(method: String, body: Data) -> String? {
-        // Match the transport's numeric/string ID equivalence exactly.
-        guard method.uppercased() == "POST",
+        guard method.uppercased() == "POST", case .request(let id, _)? = classifyPOST(body) else { return nil }
+        return id
+    }
+
+    private enum RPCMessage {
+        case request(id: String, isInventory: Bool)
+        case unbound  // Notification or client response, never a method call.
+    }
+
+    private struct DecodedIdentity: Decodable {
+        let id: ID
+    }
+
+    private static func classifyPOST(_ body: Data) -> RPCMessage? {
+        guard body.count <= maximumRequestBodyLength,
             let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-            object["method"] is String else { return nil }
-        if let id = object["id"] as? String { return id }
-        if let id = object["id"] as? Int { return String(id) }
+            object["jsonrpc"] as? String == "2.0"
+        else { return nil }
+        var boundary = RPCKeyBoundary(body)
+        guard boundary.hasUniqueKeys() else { return nil }
+
+        if let method = object["method"] as? String {
+            guard !method.isEmpty, object["result"] == nil, object["error"] == nil else { return nil }
+            if method.hasPrefix("notifications/") {
+                guard object["id"] == nil, method != "notifications/" else { return nil }
+                return .unbound
+            }
+            guard let id = validatedWireID(object["id"], body: body) else { return nil }
+            let params = object["params"] as? [String: Any]
+            let isInventory = method == CallTool.name && params?["name"] as? String == inventoryTool.name
+            return .request(id: id, isInventory: isInventory)
+        }
+
+        guard object["method"] == nil, (object["result"] != nil) != (object["error"] != nil),
+            validatedWireID(object["id"], body: body) != nil else { return nil }
+        return .unbound
+    }
+
+    private static func validatedWireID(_ raw: Any?, body: Data) -> String? {
+        // The transport reserves by a Foundation string/int projection. The server then
+        // decodes the same bytes as an MCP ID. Both must agree before it may dispatch.
+        guard let raw, let decoded = try? JSONDecoder().decode(DecodedIdentity.self, from: body).id else {
+            return nil
+        }
+        if let string = raw as? String, decoded == .string(string) { return string }
+        if let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+            let integer = raw as? Int, decoded == .number(integer) { return String(integer) }
         return nil
+    }
+
+    /// Foundation decoders collapse duplicate JSON keys. Inspect the already
+    /// validated object's routing-bearing scopes without reinterpreting values.
+    private struct RPCKeyBoundary {
+        let bytes: [UInt8]
+        let keyDecoder = JSONDecoder()
+        var index = 0
+
+        init(_ data: Data) { bytes = Array(data) }
+
+        var current: UInt8? { index < bytes.count ? bytes[index] : nil }
+
+        mutating func hasUniqueKeys() -> Bool {
+            skipWhitespace()
+            return inspectObject(inspectParams: true)
+        }
+
+        private mutating func inspectObject(inspectParams: Bool) -> Bool {
+            guard take(0x7B) else { return false }  // {
+            var keys = Set<String>()
+            skipWhitespace()
+            if take(0x7D) { return true }  // }
+            repeat {
+                skipWhitespace()
+                let keyStart = index
+                guard skipString(),
+                    let key = try? keyDecoder.decode(String.self, from: Data(bytes[keyStart..<index])),
+                    keys.insert(key).inserted else { return false }
+                skipWhitespace()
+                guard take(0x3A) else { return false }  // :
+                skipWhitespace()
+                if inspectParams && key == "params" && current == 0x7B {
+                    guard inspectObject(inspectParams: false) else { return false }
+                } else {
+                    guard skipValue() else { return false }
+                }
+                skipWhitespace()
+            } while take(0x2C)  // ,
+            return take(0x7D)
+        }
+
+        private mutating func skipValue() -> Bool {
+            var depth = 0
+            while let byte = current {
+                switch byte {
+                case 0x22:  // "
+                    guard skipString() else { return false }
+                    continue
+                case 0x7B, 0x5B:  // { [
+                    depth += 1
+                case 0x7D, 0x5D:  // } ]
+                    if depth == 0 { return true }
+                    depth -= 1
+                case 0x2C where depth == 0:  // ,
+                    return true
+                default:
+                    break
+                }
+                index += 1
+            }
+            return false
+        }
+
+        private mutating func skipString() -> Bool {
+            guard take(0x22) else { return false }
+            while let byte = current {
+                index += 1
+                if byte == 0x22 { return true }
+                if byte == 0x5C { index += 1 }  // Skip an escape's next byte.
+            }
+            return false
+        }
+
+        private mutating func skipWhitespace() {
+            while let byte = current, byte == 0x20 || (0x09...0x0D).contains(byte) { index += 1 }
+        }
+
+        private mutating func take(_ byte: UInt8) -> Bool {
+            guard current == byte else { return false }
+            index += 1
+            return true
+        }
     }
 
     func reserveRequestID(_ id: String, transport: ObjectIdentifier) -> Bool {
@@ -490,13 +656,21 @@ final class MCPServer: @unchecked Sendable {
     }
 
     private func processRequest(
-        _ conn: NWConnection, transport: StatelessHTTPServerTransport,
+        _ conn: NWConnection, ingress: HTTPIngress,
         method: String, path: String, headers: [String: String], body: Data
     ) {
         let request = HTTPRequest(
             method: method, headers: headers,
             body: body.isEmpty ? nil : body, path: path)
-        let id = Self.requestIDForReservation(method: method, body: body)
+        let admission = Self.admitHTTPRequest(request, port: ingress.port)
+        guard case .forward(let id) = admission else {
+            let response: HTTPResponse = admission == .localAuthorityRequired
+                ? .error(statusCode: 403, .invalidRequest("Local HTTP authority required"))
+                : .error(statusCode: 400, .invalidRequest("Invalid JSON-RPC request"))
+            conn.send(content: Self.serialize(response), completion: .contentProcessed { _ in conn.cancel() })
+            return
+        }
+        let transport = ingress.transport
         let key = ObjectIdentifier(transport)
         if let id, !reserveRequestID(id, transport: key) {
             conn.send(content: Self.serialize(statusCode: 409, body: Data("Request ID in use".utf8)),
@@ -527,6 +701,7 @@ final class MCPServer: @unchecked Sendable {
         case 200: statusLine = "HTTP/1.1 200 OK\r\n"
         case 202: statusLine = "HTTP/1.1 202 Accepted\r\n"
         case 400: statusLine = "HTTP/1.1 400 Bad Request\r\n"
+        case 403: statusLine = "HTTP/1.1 403 Forbidden\r\n"
         case 413: statusLine = "HTTP/1.1 413 Payload Too Large\r\n"
         case 404: statusLine = "HTTP/1.1 404 Not Found\r\n"
         case 405: statusLine = "HTTP/1.1 405 Method Not Allowed\r\n"

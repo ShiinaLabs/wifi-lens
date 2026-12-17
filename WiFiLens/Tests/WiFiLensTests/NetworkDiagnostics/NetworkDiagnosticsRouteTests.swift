@@ -715,14 +715,33 @@ struct LANDeviceDiscoveryTests {
     }
 
     @Test func choosesOnlyTheSelectedInterfacesGatewaySubnet() throws {
-        let wrong = NetworkInterfaceInfo(interfaceName: "en0", interfaceIndex: 4,
-            ipv4Addresses: ["192.168.31.10"], subnetMasks: ["255.255.255.0"])
-        let right = NetworkInterfaceInfo(interfaceName: "en5", interfaceIndex: 5,
-            ipv4Addresses: ["192.168.3.2"], subnetMasks: ["255.255.255.0"])
-        let connection = try #require(LANDiscoveryConnection.resolve(route: .selected(gateway), interfaces: [wrong, right]))
+        let wrong = LANDiscoveryInterfaceSnapshot(name: "en0", index: 4,
+            ipv4: [.init(address: "192.168.31.10", mask: "255.255.255.0")])
+        let right = LANDiscoveryInterfaceSnapshot(name: "en5", index: 5,
+            ipv4: [.init(address: "192.168.3.2", mask: "255.255.255.0")])
+        let connection = try #require(LANDiscoveryConnection.resolve(route: .selected(gateway), snapshot: right))
         #expect(connection.subnet?.label == "192.168.3.0/24")
-        #expect(LANDiscoveryConnection.resolve(route: .selected(gateway), interfaces: [wrong]) == nil)
-        #expect(LANDiscoveryConnection.resolve(route: .unavailable, interfaces: [right]) == nil)
+        #expect(LANDiscoveryConnection.resolve(route: .selected(gateway), snapshot: wrong) == nil)
+        #expect(LANDiscoveryConnection.resolve(route: .unavailable, snapshot: right) == nil)
+    }
+
+    @Test func missingOrConflictingMasksCannotCreateADiscoveryScope() throws {
+        for records: Set<LANDiscoveryInterfaceSnapshot.IPv4Record> in [
+            [.init(address: "192.168.3.2", mask: nil), .init(address: "192.168.31.10", mask: "255.255.255.0")],
+            [.init(address: "192.168.3.2", mask: "255.255.0.255")],
+            [.init(address: "192.168.3.2", mask: "255.255.255.0"), .init(address: "192.168.3.3", mask: "255.255.252.0")],
+        ] {
+            let snapshot = LANDiscoveryInterfaceSnapshot(name: "en5", index: 5, ipv4: records)
+            let connection = try #require(LANDiscoveryConnection.resolve(route: .selected(gateway), snapshot: snapshot))
+            #expect(connection.subnet == nil)
+            #expect(connection.interfaceAddresses.count == records.count)
+        }
+        let snapshot = LANDiscoveryInterfaceSnapshot(name: "en5", index: 5, ipv4: [
+            .init(address: "192.168.3.2", mask: "255.255.255.0"),
+            .init(address: "192.168.31.10", mask: "255.255.255.128"),
+        ])
+        let connection = try #require(LANDiscoveryConnection.resolve(route: .selected(gateway), snapshot: snapshot))
+        #expect(connection.subnet?.label == "192.168.3.0/24")
     }
 
     @Test func scansOnlyUsableRequestedAddressesAndSeparatesNoResponseFromFailure() async throws {

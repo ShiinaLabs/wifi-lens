@@ -25265,49 +25265,49 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle eine Zeile, um Beobachtungen und Vermutungen zu sehen."
+            "value" : "Wähle ein Gerät aus, um seine Details zu sehen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Select a row to see what was observed and what was inferred."
+            "value" : "Select a device to see its details."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Selecciona una fila para ver qué se observó y qué se dedujo."
+            "value" : "Selecciona un dispositivo para ver sus detalles."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sélectionnez une ligne pour voir les observations et les déductions."
+            "value" : "Sélectionnez un appareil pour voir ses détails."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "行を選択すると、観測情報と推定結果を確認できます。"
+            "value" : "デバイスを選択すると、詳細を確認できます。"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выберите строку, чтобы посмотреть наблюдения и предположения."
+            "value" : "Выберите устройство, чтобы посмотреть сведения о нём."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选中一行即可查看采集到的信息和推测结果。"
+            "value" : "选择设备以查看详情。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選取一列即可查看觀察到的資訊與推測結果。"
+            "value" : "選取裝置以查看詳細資料。"
           }
         }
       }

@@ -91,29 +91,6 @@ struct LANDiscoveryLinkLocalIPv6: Hashable, Sendable {
         self.address = String(decoding: output.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
-    static func ownAddresses(on route: DiagnosticGatewayTarget) -> Set<Self>? {
-        guard route.interfaceIndex > 0, if_nametoindex(route.interfaceName) == route.interfaceIndex else { return nil }
-        var first: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&first) == 0 else { return nil }
-        defer { if let first { freeifaddrs(first) } }
-        var result = Set<Self>()
-        var foundInterface = false
-        var node = first
-        while let item = node {
-            let entry = item.pointee
-            node = entry.ifa_next
-            guard let name = entry.ifa_name, String(validatingCString: name) == route.interfaceName else { continue }
-            foundInterface = true
-            guard let address = entry.ifa_addr, address.pointee.sa_family == AF_INET6 else { continue }
-            if let ownAddress = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1, {
-                Self($0.pointee, on: route.interfaceIndex)
-            }) {
-                result.insert(ownAddress)
-            }
-        }
-        return foundInterface ? result : nil
-    }
-
     func scoped(to interfaceName: String) -> String { "\(address)%\(interfaceName)" }
 }
 
@@ -127,39 +104,103 @@ enum LANDiscoveryEndpoint: Hashable, Sendable {
     }
 }
 
+/// Use the address and netmask from the same getifaddrs node. General-purpose
+/// interface display snapshots may fill those arrays separately.
+struct LANDiscoveryInterfaceSnapshot: Equatable, Sendable {
+    struct IPv4Record: Hashable, Sendable {
+        let address: String
+        let mask: String?
+    }
+
+    let name: String
+    let index: UInt32
+    let ipv4: Set<IPv4Record>
+    var ownIPv6: Set<LANDiscoveryLinkLocalIPv6> = []
+
+    static func capture(on route: DiagnosticGatewayTarget) -> Self? {
+        guard route.interfaceIndex > 0, if_nametoindex(route.interfaceName) == route.interfaceIndex else { return nil }
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(first) }
+
+        var pairs = Set<IPv4Record>()
+        var linkLocal = Set<LANDiscoveryLinkLocalIPv6>()
+        var found = false
+        for item in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let entry = item.pointee
+            guard let name = entry.ifa_name, String(validatingCString: name) == route.interfaceName else { continue }
+            guard let address = entry.ifa_addr else { continue }
+            found = true
+            switch Int32(address.pointee.sa_family) {
+            case AF_INET:
+                guard let ip = numericIPv4(address) else { return nil }
+                pairs.insert(.init(address: ip, mask: entry.ifa_netmask.flatMap { numericIPv4($0) }))
+            case AF_INET6:
+                guard Int(address.pointee.sa_len) >= MemoryLayout<sockaddr_in6>.size else { continue }
+                if let ownAddress = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1, {
+                    LANDiscoveryLinkLocalIPv6($0.pointee, on: route.interfaceIndex)
+                }) {
+                    linkLocal.insert(ownAddress)
+                }
+            default: continue
+            }
+        }
+        guard found, if_nametoindex(route.interfaceName) == route.interfaceIndex else { return nil }
+        return Self(name: route.interfaceName, index: route.interfaceIndex, ipv4: pairs, ownIPv6: linkLocal)
+    }
+
+    private static func numericIPv4(_ address: UnsafePointer<sockaddr>) -> String? {
+        guard address.pointee.sa_family == AF_INET else { return nil }
+        var text = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        guard getnameinfo(address, socklen_t(address.pointee.sa_len), &text, socklen_t(text.count),
+            nil, 0, NI_NUMERICHOST) == 0 else { return nil }
+        return String(decoding: text.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+}
+
 struct LANDiscoveryConnection: Equatable, Sendable {
     let route: DiagnosticGatewayTarget
     let interfaceAddresses: [UInt32]
     let subnet: LANDiscoverySubnet?
     var ownIPv6: Set<LANDiscoveryLinkLocalIPv6>? = nil
+    var ipv4Records: Set<LANDiscoveryInterfaceSnapshot.IPv4Record>? = nil
 
-    static func resolve(route: DiagnosticRouteSelection, interfaces: [NetworkInterfaceInfo]) -> Self? {
+    static func resolve(route: DiagnosticRouteSelection, snapshot: LANDiscoveryInterfaceSnapshot) -> Self? {
         guard case .selected(let gateway) = route,
             let router = LANDiscoverySubnet.address(gateway.address),
-            let interface = interfaces.first(where: {
-                $0.interfaceName == gateway.interfaceName && $0.interfaceIndex == gateway.interfaceIndex
-            })
+            snapshot.name == gateway.interfaceName, snapshot.index == gateway.interfaceIndex
         else { return nil }
-        let subnets = Set(zip(interface.ipv4Addresses, interface.subnetMasks).compactMap { ip, mask in
-            LANDiscoverySubnet(address: ip, mask: mask)
-        }.filter { $0.contains(router) }.map(\.label))
-        let ownAddresses = interface.ipv4Addresses.compactMap(LANDiscoverySubnet.address).sorted()
+        let ownAddresses = Set(snapshot.ipv4.compactMap { LANDiscoverySubnet.address($0.address) }).sorted()
         guard !ownAddresses.isEmpty else { return nil }
-        let subnet = subnets.count == 1 ? subnets.first.flatMap(LANDiscoverySubnet.init) : nil
-        return Self(route: gateway, interfaceAddresses: ownAddresses, subnet: subnet)
+        var verified = true
+        var labels = Set<String>()
+        for record in snapshot.ipv4 {
+            // A missing or noncontiguous mask could hide a conflicting route.
+            guard let address = LANDiscoverySubnet.address(record.address), let maskText = record.mask,
+                let mask = LANDiscoverySubnet.address(maskText)
+            else { verified = false; continue }
+            let hostBits = ~mask
+            guard hostBits & (hostBits &+ 1) == 0 else { verified = false; continue }
+            guard (address & mask) == (router & mask) else { continue }
+            guard let subnet = LANDiscoverySubnet(address: record.address, mask: maskText),
+                subnet.hosts.contains(router)
+            else { verified = false; continue }
+            labels.insert(subnet.label)
+        }
+        let subnet = verified && labels.count == 1 ? labels.first.flatMap(LANDiscoverySubnet.init) : nil
+        return Self(route: gateway, interfaceAddresses: ownAddresses, subnet: subnet,
+            ownIPv6: snapshot.ownIPv6, ipv4Records: snapshot.ipv4)
     }
 
     static func current() async -> Self? {
         let routeSource = SystemDiagnosticRouteSource()
         let before = await routeSource.currentRoute(timeout: .milliseconds(800))
-        let snapshot = await SystemNetworkInterfaceSnapshotSource().capture(cycleID: UUID())
-        var connection = resolve(route: before, interfaces: snapshot.interfaces)
-        if let route = connection?.route {
-            connection?.ownIPv6 = LANDiscoveryLinkLocalIPv6.ownAddresses(on: route)
-        }
+        guard case .selected(let route) = before,
+            let snapshot = LANDiscoveryInterfaceSnapshot.capture(on: route)
+        else { return nil }
         let after = await routeSource.currentRoute(timeout: .milliseconds(800))
         guard before == after else { return nil }
-        return connection
+        return resolve(route: before, snapshot: snapshot)
     }
 }
 
@@ -292,20 +333,6 @@ struct LANDiscoveryAdvertisement: Equatable, Sendable {
 
     var detailsCount: Int { [manufacturer, model, hostname].compactMap { $0 }.count + (reportsLinuxKernel ? 1 : 0) + (homeKitCategory == nil ? 0 : 1) + printingFeatures.count }
 
-    static func advertisedName(_ value: String, for service: LANDiscoveryService) -> String? {
-        // An IPP instance names a queue. A Cast instance is not its declared friendly name.
-        guard !service.isPrinting, service != .cast, !service.fingerprintOnly else { return nil }
-        if service == .airPlayAudio, let at = value.firstIndex(of: "@") {
-            let prefix = value[..<at]
-            if prefix.utf8.count == 12, prefix.utf8.allSatisfy({
-                (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
-            }) {
-                return displayText(String(value[value.index(after: at)...]))
-            }
-        }
-        return displayText(value)
-    }
-
     static func homeKitCategory(from value: String?) -> UInt8? {
         guard let value, (1...3).contains(value.utf8.count),
             value.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
@@ -323,6 +350,14 @@ struct LANDiscoveryAdvertisement: Equatable, Sendable {
         return result.isEmpty ? nil : result
     }
 }
+
+struct LANDiscoveryObservationSink: Sendable {
+    let emit: @Sendable (LANDiscoveryAdvertisement) -> Void
+    let isCurrent: @Sendable () async -> Bool
+}
+
+typealias LANDiscoveryServiceCollector =
+    @Sendable (UInt32, LANDiscoverySSDP.Scope, LANDiscoveryObservationSink) async -> Void
 
 extension LANDiscoveryAdvertisement {
     init(
@@ -658,7 +693,7 @@ struct LANDiscoveryIdentity {
     }
     var name: String? {
         let explicit: [LANDiscoveryService] = [.internetGateway, .mediaPlayback, .mediaServer, .upnpDevice, .cast]
-        return explicit.compactMap { advertisements[$0]?.name }.first ?? ordered.first { !$0.service.isPrinting && $0.name != nil }?.name
+        return explicit.compactMap { advertisements[$0]?.name }.first
     }
     private var hardware: LANDiscoveryAdvertisement? {
         let preferred: [LANDiscoveryService] = [
@@ -829,12 +864,12 @@ struct LANDiscoveryIdentity {
 private final class LANDiscoveryBonjour: @unchecked Sendable {
     private struct Service: Hashable {
         let rawName: String
-        let name: String?
         let type: LANDiscoveryService
     }
     private struct Resolved {
         let key: LANDiscoveryBonjourKey
         let service: Service
+        let deviceName: String?
         let manufacturer: String?
         let model: String?
         let hostname: String?
@@ -896,8 +931,7 @@ private final class LANDiscoveryBonjour: @unchecked Sendable {
                 else { return }
                 let browser = Unmanaged<LANDiscoveryBonjour>.fromOpaque(context).takeUnretainedValue()
                 guard index == browser.interface else { return }
-                let safeName = LANDiscoveryAdvertisement.advertisedName(rawName, for: serviceType)
-                browser.resolve(Service(rawName: rawName, name: safeName, type: serviceType), rawName: rawName)
+                browser.resolve(Service(rawName: rawName, type: serviceType), rawName: rawName)
             }, context)
             _ = install(reference, error: error)
         }
@@ -930,10 +964,9 @@ private final class LANDiscoveryBonjour: @unchecked Sendable {
                 return raw
             }
             func txtText(_ key: String) -> String? { rawTXT(key).flatMap(LANDiscoveryAdvertisement.displayText) }
-            let named = Service(
-                rawName: service.rawName, name: service.type == .cast ? (txtText("fn") ?? service.name) : service.name,
-                type: service.type
-            )
+            // A DNS-SD instance names an app, receiver, or share. Only an
+            // explicit name field from an understood protocol supplies Name.
+            let deviceName = service.type == .cast ? txtText("fn") : nil
             let model: String?
             switch service.type {
             case .airPlay: model = rawTXT("model")
@@ -954,7 +987,7 @@ private final class LANDiscoveryBonjour: @unchecked Sendable {
             } else { printingFeatures = [] }
             browser.lookup(target, resolved: Resolved(
                 key: .init(host: .init(target: target, interface: index), instance: service.rawName, service: service.type),
-                service: named, manufacturer: nil, model: model, hostname: hostname,
+                service: service, deviceName: deviceName, manufacturer: nil, model: model, hostname: hostname,
                 homeKitCategory: homeKitCategory, printingFeatures: printingFeatures,
                 serviceMetadata: LANServiceField.advertised(by: service.type, instance: service.rawName, txt: rawTXT)
             ))
@@ -1006,7 +1039,7 @@ private final class LANDiscoveryBonjour: @unchecked Sendable {
         emitted += 1
         continuation.yield(.advertisement(.init(
             endpoint: endpoint, service: resolved.service.type,
-            name: resolved.service.name, manufacturer: resolved.manufacturer,
+            name: resolved.deviceName, manufacturer: resolved.manufacturer,
             model: resolved.model, hostname: resolved.hostname, homeKitCategory: resolved.homeKitCategory,
             printingFeatures: resolved.printingFeatures, serviceMetadata: resolved.serviceMetadata, bonjourKey: resolved.key
         )))
@@ -1284,46 +1317,37 @@ enum LANDiscoverySSDP {
     }
 
     static func discover(
-        interface: UInt32, scope: Scope
-    ) async -> [LANDiscoveryAdvertisement] {
-        let worker = Task.detached(priority: .utility) { query(interface: interface, scope: scope) }
+        interface: UInt32, scope: Scope, sink: LANDiscoveryObservationSink
+    ) async {
+        guard await sink.isCurrent() else { return }
+        let worker = Task.detached(priority: .utility) { query(interface: interface, scope: scope, emit: sink.emit) }
         let responses = await withTaskCancellationHandler {
             await worker.value
         } onCancel: {
             worker.cancel()
         }
-        guard !Task.isCancelled else { return [] }
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 1
-        config.timeoutIntervalForResource = 1.25
-        config.httpShouldSetCookies = false
-        config.urlCredentialStorage = nil
-        config.connectionProxyDictionary = [
-            "HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0,
-            "ProxyAutoConfigEnable": 0, "ProxyAutoDiscoveryEnable": 0
-        ]
-        let policy = NoRedirects()
-        let session = URLSession(configuration: config, delegate: policy, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-
+        guard !Task.isCancelled else { return }
         let plan = DescriptionPlan(responses)
         let documents = await withTaskGroup(of: (DescriptionRequest, DescriptionDocument?).self) { group in
             for request in plan.requests {
-                group.addTask { (request, await deviceDescription(session: session, location: request.location)) }
+                group.addTask {
+                    guard scope.allows(request.address), await sink.isCurrent() else { return (request, nil) }
+                    let fetch = Task.detached(priority: .utility) {
+                        LANDiscoveryDescriptionHTTP.fetch(request, interface: interface).flatMap(readDescription)
+                    }
+                    return await withTaskCancellationHandler {
+                        (request, await fetch.value)
+                    } onCancel: {
+                        fetch.cancel()
+                    }
+                }
             }
             var result: [DescriptionRequest: DescriptionDocument] = [:]
             for await (request, document) in group { result[request] = document }
             return result
         }
-        guard !Task.isCancelled else { return [] }
-        return plan.advertisements(with: documents)
-    }
-
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(
-            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
-        ) { completionHandler(nil) }
+        guard await sink.isCurrent(), !Task.isCancelled else { return }
+        for item in plan.advertisements(with: documents) { sink.emit(item) }
     }
 
     static func validatedLocation(_ value: String, sender: UInt32) -> URL? {
@@ -1333,23 +1357,6 @@ enum LANDiscoverySSDP {
             (1...65_535).contains(url.port ?? 80), url.path.hasPrefix("/")
         else { return nil }
         return url.url
-    }
-
-    private static func deviceDescription(session: URLSession, location: URL) async -> DescriptionDocument? {
-        do {
-            let (bytes, response) = try await session.bytes(from: location)
-            let limit = 64 * 1024
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                response.expectedContentLength <= limit else { return nil }
-            var document = Data()
-            for try await byte in bytes {
-                guard !Task.isCancelled, document.count < limit else { return nil }
-                document.append(byte)
-            }
-            return readDescription(document)
-        } catch {
-            return nil
-        }
     }
 
     static func readDescription(_ data: Data) -> DescriptionDocument? {
@@ -1451,13 +1458,20 @@ enum LANDiscoverySSDP {
         }
     }
 
-    private static func query(interface: UInt32, scope: Scope) -> [Response] {
+    private static func query(
+        interface: UInt32, scope: Scope, emit: (LANDiscoveryAdvertisement) -> Void
+    ) -> [Response] {
         let payload = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
             + "MAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"
         var items: [Response] = []
+        var seen: [UInt32: Set<LANDiscoveryService>] = [:]
         LANDiscoveryMulticast.query(interface: interface, port: 1900, payloads: [payload], scope: scope) { address, data in
             if let reply = readResponse(String(decoding: data, as: UTF8.self), sender: address, scope: scope) {
                 items.append(reply)
+                let service = reply.advertisement.service
+                if seen[address, default: []].insert(service).inserted {
+                    emit(.init(address: address, service: service, name: nil, manufacturer: nil))
+                }
             }
         }
         return items
@@ -1556,6 +1570,183 @@ enum LANDiscoverySSDP {
     }
 }
 
+/// A description fetch is only for the scanner's same-address UPnP reply. Use
+/// the originating interface, not an HTTP client whose system route can change.
+enum LANDiscoveryDescriptionHTTP {
+    private static let headerLimit = 8 * 1024
+    private static let bodyLimit = 64 * 1024
+    private static let wireLimit = 96 * 1024
+    private static let newline = Data([13, 10])
+    private static let headerEnd = Data([13, 10, 13, 10])
+
+    enum Frame: Equatable {
+        case more
+        case body(Data)
+        case invalid
+    }
+
+    static func fetch(_ request: LANDiscoverySSDP.DescriptionRequest, interface: UInt32) -> Data? {
+        guard interface > 0, !Task.isCancelled,
+            let url = LANDiscoverySSDP.validatedLocation(request.location.absoluteString, sender: request.address),
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let port = UInt16(exactly: components.port ?? 80), let host = components.host
+        else { return nil }
+        let path = components.percentEncodedPath + (components.percentEncodedQuery.map { "?" + $0 } ?? "")
+        guard path.utf8.allSatisfy({ (33...126).contains($0) }) else { return nil }
+
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var index = interface
+        var noSignal: Int32 = 1
+        guard setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &index, socklen_t(MemoryLayout.size(ofValue: index))) == 0,
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout.size(ofValue: noSignal))) == 0,
+            fcntl(fd, F_SETFL, O_NONBLOCK) != -1, !Task.isCancelled
+        else { return nil }
+
+        let deadline = ContinuousClock.now + .milliseconds(1_250)
+        var idleDeadline = ContinuousClock.now + .seconds(1)
+        var address = sockaddr_in()
+        let length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        address.sin_len = UInt8(length)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = request.address.bigEndian
+        let connected = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, length) }
+        }
+        if connected != 0 {
+            guard errno == EINPROGRESS || errno == EINTR,
+                ready(fd, events: Int16(POLLOUT), deadline: min(deadline, idleDeadline))
+            else { return nil }
+            var error: Int32 = 0
+            var errorLength = socklen_t(MemoryLayout.size(ofValue: error))
+            guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &errorLength) == 0, error == 0 else { return nil }
+            idleDeadline = ContinuousClock.now + .seconds(1)
+        }
+
+        let authority = port == 80 ? host : "\(host):\(port)"
+        let bytes = Data("GET \(path) HTTP/1.1\r\nHost: \(authority)\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n".utf8)
+        var offset = 0
+        while offset < bytes.count {
+            guard ready(fd, events: Int16(POLLOUT), deadline: min(deadline, idleDeadline)) else { return nil }
+            let sent = bytes.withUnsafeBytes { data in
+                Darwin.send(fd, data.baseAddress?.advanced(by: offset), data.count - offset, 0)
+            }
+            if sent < 0, errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR { continue }
+            guard sent > 0 else { return nil }
+            offset += sent
+            idleDeadline = ContinuousClock.now + .seconds(1)
+        }
+
+        var wire = Data()
+        var buffer = [UInt8](repeating: 0, count: 4_096)
+        while ready(fd, events: Int16(POLLIN), deadline: min(deadline, idleDeadline)) {
+            let count = buffer.withUnsafeMutableBytes { Darwin.recv(fd, $0.baseAddress, $0.count, 0) }
+            if count < 0, errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR { continue }
+            guard count >= 0, wire.count + count <= wireLimit else { return nil }
+            if count > 0 { idleDeadline = ContinuousClock.now + .seconds(1) }
+            wire.append(contentsOf: buffer.prefix(count))
+            switch frame(wire, atEOF: count == 0) {
+            case .body(let body): return body
+            case .invalid: return nil
+            case .more: break
+            }
+        }
+        return nil
+    }
+
+    private static func ready(_ fd: Int32, events: Int16, deadline: ContinuousClock.Instant) -> Bool {
+        var descriptor = pollfd(fd: fd, events: events, revents: 0)
+        while !Task.isCancelled, ContinuousClock.now < deadline {
+            descriptor.revents = 0
+            let result = poll(&descriptor, 1, 50)
+            if result < 0 && errno == EINTR { continue }
+            if result == 0 { continue }
+            guard result > 0, !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+            return descriptor.revents & events != 0
+                || (events == Int16(POLLIN) && descriptor.revents & Int16(POLLHUP) != 0)
+        }
+        return false
+    }
+
+    static func frame(_ wire: Data, atEOF: Bool) -> Frame {
+        guard wire.count <= wireLimit else { return .invalid }
+        guard let split = wire.range(of: headerEnd) else {
+            return atEOF || wire.count > headerLimit ? .invalid : .more
+        }
+        guard split.upperBound <= headerLimit else { return .invalid }
+        let lines = String(decoding: wire[..<split.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let status = lines.first?.split(separator: " ", maxSplits: 2) ?? []
+        guard status.count >= 2, status[0] == "HTTP/1.1" || status[0] == "HTTP/1.0", status[1] == "200"
+        else { return .invalid }
+        var framing: [String: String] = [:]
+        let tokenPunctuation: Set<UInt8> = [33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126]
+        for line in lines.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { return .invalid }
+            let name = line[..<colon]
+            guard !name.isEmpty, name.utf8.allSatisfy({
+                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || tokenPunctuation.contains($0)
+            }) else { return .invalid }
+            let value = line[line.index(after: colon)...]
+            guard value.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) }) else { return .invalid }
+            let key = name.lowercased()
+            guard ["content-length", "transfer-encoding", "content-encoding"].contains(key) else { continue }
+            guard framing[key] == nil else { return .invalid }
+            framing[key] = value.trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        guard framing["content-encoding"] == nil || framing["content-encoding"] == "identity" else { return .invalid }
+        let body = wire[split.upperBound...]
+        if let encoding = framing["transfer-encoding"] {
+            guard encoding == "chunked", framing["content-length"] == nil else { return .invalid }
+            return chunked(body, atEOF: atEOF)
+        }
+        if let value = framing["content-length"] {
+            guard !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }), let expected = Int(value),
+                expected <= bodyLimit, body.count <= expected else { return .invalid }
+            if body.count == expected { return .body(Data(body)) }
+            return atEOF ? .invalid : .more
+        }
+        guard body.count <= bodyLimit else { return .invalid }
+        return atEOF ? .body(Data(body)) : .more
+    }
+
+    private static func chunked(_ wire: Data, atEOF: Bool) -> Frame {
+        var cursor = wire.startIndex
+        var result = Data()
+        while cursor <= wire.endIndex {
+            guard let line = wire.range(of: newline, in: cursor..<wire.endIndex) else {
+                return atEOF || wire.endIndex - cursor > 128 ? .invalid : .more
+            }
+            guard line.lowerBound - cursor <= 128,
+                let token = wire[cursor..<line.lowerBound].split(separator: 59, omittingEmptySubsequences: false).first,
+                !token.isEmpty, token.utf8Hex,
+                let count = Int(String(decoding: token, as: UTF8.self), radix: 16),
+                count <= bodyLimit - result.count
+            else { return .invalid }
+            cursor = line.upperBound
+            if count == 0 {
+                let remainder = wire[cursor...]
+                if remainder == newline { return .body(result) }
+                if remainder.count < newline.count, newline.starts(with: remainder), !atEOF { return .more }
+                return .invalid
+            }
+            guard wire.endIndex - cursor >= count + newline.count else { return atEOF ? .invalid : .more }
+            let end = cursor + count
+            guard wire[end..<(end + newline.count)] == newline else { return .invalid }
+            result.append(contentsOf: wire[cursor..<end])
+            cursor = end + newline.count
+        }
+        return .invalid
+    }
+}
+
+private extension Collection where Element == UInt8 {
+    var utf8Hex: Bool {
+        allSatisfy { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }
+    }
+}
+
 /// Receive replies to bounded standard discovery messages; no endpoint URL is followed here.
 private enum LANDiscoveryMulticast {
     static func query(
@@ -1625,7 +1816,8 @@ enum LANDiscoveryWSD {
     private static let modern = "http://docs.oasis-open.org/ws-dd/ns/discovery/2009/01"
     private static let modernAddressing = "http://www.w3.org/2005/08/addressing"
 
-    static func discover(interface: UInt32, scope: LANDiscoverySSDP.Scope) async -> [LANDiscoveryAdvertisement] {
+    static func discover(interface: UInt32, scope: LANDiscoverySSDP.Scope, sink: LANDiscoveryObservationSink) async {
+        guard await sink.isCurrent() else { return }
         let worker = Task.detached(priority: .utility) {
             var items = [LANDiscoveryAdvertisement]()
             let legacyID = "urn:uuid:" + UUID().uuidString.lowercased()
@@ -1647,12 +1839,14 @@ enum LANDiscoveryWSD {
             LANDiscoveryMulticast.query(interface: interface, port: 3702, payloads: probes, scope: scope) { host, data in
                 for service in types(in: data, matchingAny: [legacyID, modernID]) {
                     let item = LANDiscoveryAdvertisement(address: host, service: service, name: nil, manufacturer: nil)
-                    if !items.contains(item) { items.append(item) }
+                    if !items.contains(item) {
+                        items.append(item)
+                        sink.emit(item)
+                    }
                 }
             }
-            return items
         }
-        return await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
     }
 
     static func types(in data: Data, matching id: String) -> Set<LANDiscoveryService> {
@@ -1995,8 +2189,8 @@ public final class LANDeviceDiscoveryWindowState {
     private let makeScanner: @MainActor () -> LANDiscoveryScanner
     private let checkPermission: @Sendable () async -> LocalNetworkPermissionEvidence
     private let advertisements: @Sendable (UInt32, Bool) -> AsyncStream<LANDiscoveryBonjourEvent>
-    private let discoverSSDP: @Sendable (UInt32, LANDiscoverySSDP.Scope) async -> [LANDiscoveryAdvertisement]
-    private let discoverWSD: @Sendable (UInt32, LANDiscoverySSDP.Scope) async -> [LANDiscoveryAdvertisement]
+    private let discoverSSDP: LANDiscoveryServiceCollector
+    private let discoverWSD: LANDiscoveryServiceCollector
     private let lookupHostnames: (@Sendable (UInt32, [UInt32]) async -> [UInt32: String])?
     private(set) var activeMode: LANDiscoveryMode?
     private(set) var scanTask: Task<Void, Never>?
@@ -2018,11 +2212,11 @@ public final class LANDeviceDiscoveryWindowState {
         defer { mcpInFlight = false }
 
         let id = UUID()
-        startRun(id: id, mode: .current, requested: nil, requiresLocalConnection: true)
+        startRun(id: id, mode: .current, requested: nil)
         guard let task = scanTask else { return .failure("unavailable") }
         let timeout = Task { [weak self] in
             do { try await Task.sleep(for: timeoutDuration) } catch { return false }
-            guard let self, self.runID == id else { return false }
+            guard let self, self.acceptsResults(for: id) else { return false }
             self.cancelScan()
             return true
         }
@@ -2033,7 +2227,8 @@ public final class LANDeviceDiscoveryWindowState {
         }
         timeout.cancel()
         if await timeout.value { return .failure("timedOut", id: id) }
-        guard !Task.isCancelled, !task.isCancelled, !mcpCancelled else { return .failure("cancelled", id: id) }
+        guard !Task.isCancelled, !mcpCancelled else { return .failure("cancelled", id: id) }
+        if task.isCancelled, currentSession.outcome != .networkChanged { return .failure("cancelled", id: id) }
         return mcpResult(for: currentSession, id: id)
     }
 
@@ -2068,8 +2263,8 @@ public final class LANDeviceDiscoveryWindowState {
             makeScanner: { LANDiscoveryScanner() },
             checkPermission: { await LocalNetworkPermissionEvidence.check() },
             advertisements: { LANDiscoveryBonjour.advertisements(interface: $0, includeIPv6: $1) },
-            discoverSSDP: { await LANDiscoverySSDP.discover(interface: $0, scope: $1) },
-            discoverWSD: { await LANDiscoveryWSD.discover(interface: $0, scope: $1) },
+            discoverSSDP: { await LANDiscoverySSDP.discover(interface: $0, scope: $1, sink: $2) },
+            discoverWSD: { await LANDiscoveryWSD.discover(interface: $0, scope: $1, sink: $2) },
             lookupHostnames: { await LANDiscoveryHostnameLookup.resolve(interface: $0, addresses: $1) }
         )
     }
@@ -2080,8 +2275,8 @@ public final class LANDeviceDiscoveryWindowState {
         advertisements: @escaping @Sendable (UInt32, Bool) -> AsyncStream<LANDiscoveryBonjourEvent> = { _, _ in
             AsyncStream { $0.finish() }
         },
-        discoverSSDP: @escaping @Sendable (UInt32, LANDiscoverySSDP.Scope) async -> [LANDiscoveryAdvertisement] = { _, _ in [] },
-        discoverWSD: @escaping @Sendable (UInt32, LANDiscoverySSDP.Scope) async -> [LANDiscoveryAdvertisement] = { _, _ in [] },
+        discoverSSDP: @escaping LANDiscoveryServiceCollector = { _, _, _ in },
+        discoverWSD: @escaping LANDiscoveryServiceCollector = { _, _, _ in },
         lookupHostnames: (@Sendable (UInt32, [UInt32]) async -> [UInt32: String])? = nil
     ) {
         self.makeScanner = makeScanner
@@ -2099,13 +2294,14 @@ public final class LANDeviceDiscoveryWindowState {
     }
 
     public func cancelScan() {
-        guard let activeMode, let scanTask else { return }
-        runID = nil
+        guard let activeMode, let scanTask, !scanTask.isCancelled else { return }
         scanTask.cancel()
-        self.scanTask = nil
-        self.activeMode = nil
         session(for: activeMode).identifying = false
         session(for: activeMode).outcome = .cancelled
+    }
+
+    private func acceptsResults(for id: UUID) -> Bool {
+        runID == id && scanTask?.isCancelled == false
     }
 
     func start(allowsCustomSubnet: Bool) {
@@ -2121,10 +2317,7 @@ public final class LANDeviceDiscoveryWindowState {
         startRun(id: UUID(), mode: scanMode, requested: requested)
     }
 
-    private func startRun(
-        id: UUID, mode scanMode: LANDiscoveryMode, requested: LANDiscoverySubnet?,
-        requiresLocalConnection: Bool = false
-    ) {
+    private func startRun(id: UUID, mode scanMode: LANDiscoveryMode, requested: LANDiscoverySubnet?) {
         let session = session(for: scanMode)
         session.scannedSubnet = nil
         session.outcome = nil
@@ -2146,48 +2339,65 @@ public final class LANDeviceDiscoveryWindowState {
         scanTask = Task { [weak self, weak session] in
             defer {
                 if let self, self.runID == id {
+                    if Task.isCancelled, session?.outcome == nil {
+                        session?.identifying = false
+                        session?.outcome = .cancelled
+                    }
                     self.runID = nil
                     self.activeMode = nil
                     self.scanTask = nil
                 }
             }
             let connection = await scanner.connection()
-            guard self?.runID == id, !Task.isCancelled else { return }
+            guard self?.acceptsResults(for: id) == true else { return }
             guard let initial = connection, let subnet = requested ?? initial.subnet else {
                 session?.outcome = .unavailable
                 return
             }
-            if requiresLocalConnection, initial.route.interfaceIndex == 0 || initial.route.interfaceName == "lo0" {
+            if initial.route.interfaceIndex == 0 || initial.route.interfaceName == "lo0" {
                 session?.outcome = .unavailable
                 return
             }
             session?.scannedSubnet = subnet.label
             let permission = await checkPermission()
-            guard self?.runID == id, !Task.isCancelled else { return }
+            guard self?.acceptsResults(for: id) == true else { return }
             guard permission != .blocked else {
                 session?.outcome = .permissionDenied
                 return
             }
-            if requiresLocalConnection {
+            let authorizedConnection = await scanner.connection()
+            guard self?.acceptsResults(for: id) == true else { return }
+            guard authorizedConnection == initial else {
+                session?.scannedSubnet = nil
+                session?.outcome = .networkChanged
+                return
+            }
+            let scopeIsCurrent: @Sendable () async -> Bool = { [weak self, weak session] in
+                guard !Task.isCancelled else { return false }
                 let current = await scanner.connection()
-                guard self?.runID == id, !Task.isCancelled else { return }
-                guard current == initial else {
-                    session?.outcome = .networkChanged
-                    return
+                guard !Task.isCancelled else { return false }
+                if current != initial {
+                    await MainActor.run {
+                        guard let self, self.acceptsResults(for: id), let session else { return }
+                        self.invalidateNetwork(session)
+                        self.scanTask?.cancel()
+                    }
+                    return false
                 }
+                return true
             }
             let onLink = initial.subnet.flatMap { local in
                 local.contains(subnet.network) || subnet.contains(local.network) ? local : nil
             }
             session?.identifying = onLink != nil
             let record: @MainActor @Sendable (LANDiscoveryAdvertisement, LANDiscoverySource) -> Void = { [weak self, weak session] item, source in
-                guard self?.runID == id, let session else { return }
+                guard self?.acceptsResults(for: id) == true, let session else { return }
                 let isOwnBonjourAddress = source == .bonjour
                     && item.endpoint.ipv4.map(initial.interfaceAddresses.contains) == true
                 session.record(item, source: source, interfaceName: initial.route.interfaceName, isOwnBonjourAddress: isOwnBonjourAddress)
             }
             let correlate: @MainActor @Sendable (LANDiscoveryBonjourAffinity) -> Void = { [weak self, weak session] affinity in
-                guard self?.runID == id, let session else { return }
+                guard self?.acceptsResults(for: id) == true, let session else { return }
                 session.correlate(affinity, interfaceName: initial.route.interfaceName)
             }
             let result = await withTaskGroup(of: Void.self, returning: LANDiscoveryScanner.Outcome.self) { group in
@@ -2195,7 +2405,7 @@ public final class LANDeviceDiscoveryWindowState {
                     let scope = LANDiscoverySSDP.Scope(onLink: onLink, requested: subnet, own: initial.interfaceAddresses)
                     let ownIPv6 = scanMode == .current ? initial.ownIPv6 : nil
                     group.addTask {
-                        guard !Task.isCancelled else { return }
+                        guard await scopeIsCurrent() else { return }
                         var affinity = LANDiscoveryBonjourAffinity()
                         var ownAdvertisements: [(LANDiscoveryAdvertisement, LANDiscoveryBonjourKey.Host)] = []
                         var hostsWithOtherIPv4Addresses = Set<LANDiscoveryBonjourKey.Host>()
@@ -2229,7 +2439,7 @@ public final class LANDeviceDiscoveryWindowState {
                                 await record(item, .bonjour)
                             }
                         }
-                        guard !Task.isCancelled else { return }
+                        guard await scopeIsCurrent() else { return }
                         // Wait for the existing observation window before making a self claim: the same
                         // target must not also resolve to any non-self IPv4 on the selected interface.
                         if !affinity.incomplete {
@@ -2241,20 +2451,16 @@ public final class LANDeviceDiscoveryWindowState {
                         if ownIPv6 != nil { await correlate(affinity) }
                     }
                     group.addTask {
-                        for item in await discoverSSDP(initial.route.interfaceIndex, scope) {
-                            guard !Task.isCancelled else { return }
-                            if let address = item.endpoint.ipv4, scope.allows(address) { await record(item, .ssdp) }
-                        }
+                        await Self.recordServiceDiscovery(discoverSSDP, interface: initial.route.interfaceIndex,
+                            scope: scope, scopeIsCurrent: scopeIsCurrent) { await record($0, .ssdp) }
                     }
                     group.addTask {
-                        for item in await discoverWSD(initial.route.interfaceIndex, scope) {
-                            guard !Task.isCancelled else { return }
-                            if let address = item.endpoint.ipv4, scope.allows(address) { await record(item, .wsDiscovery) }
-                        }
+                        await Self.recordServiceDiscovery(discoverWSD, interface: initial.route.interfaceIndex,
+                            scope: scope, scopeIsCurrent: scopeIsCurrent) { await record($0, .wsDiscovery) }
                     }
                 }
                 let outcome = await scanner.scan(subnet, on: initial) { [weak self, weak session] update in
-                    guard self?.runID == id else { return }
+                    guard self?.acceptsResults(for: id) == true else { return }
                     session?.attempted = update.attempted
                     session?.total = update.total
                     if let reply = update.reply { session?.recordPing(reply) }
@@ -2265,18 +2471,18 @@ public final class LANDeviceDiscoveryWindowState {
                 }
                 return outcome
             }
-            guard self?.runID == id, !Task.isCancelled else { return }
+            guard self?.acceptsResults(for: id) == true else { return }
             var current = onLink != nil && result != .networkChanged ? await scanner.connection() : initial
-            guard self?.runID == id, !Task.isCancelled else { return }
+            guard self?.acceptsResults(for: id) == true else { return }
             if let onLink, let session, result != .networkChanged,
                 current == initial, initial.route.interfaceIndex > 0 {
                 let scope = LANDiscoverySSDP.Scope(onLink: onLink, requested: subnet, own: initial.interfaceAddresses)
                 let nameAddresses = lookupHostnames == nil ? [] : session.missingHostnames(in: scope)
                 if !nameAddresses.isEmpty, let lookupHostnames {
                     let observedNames = await lookupHostnames(initial.route.interfaceIndex, nameAddresses)
-                    guard self?.runID == id, !Task.isCancelled else { return }
+                    guard self?.acceptsResults(for: id) == true else { return }
                     current = await scanner.connection()
-                    guard self?.runID == id, !Task.isCancelled else { return }
+                    guard self?.acceptsResults(for: id) == true else { return }
                     if current == initial {
                         for address in nameAddresses {
                             guard let name = observedNames[address] else { continue }
@@ -2288,19 +2494,48 @@ public final class LANDeviceDiscoveryWindowState {
             session?.identifying = false
             let finalResult: LANDiscoveryScanner.Outcome
             if result == .networkChanged || current != initial {
-                session?.identities = [:]
-                session?.ipv6Identities = [:]
-                session?.selectedRowID = nil
-                session?.rows = []
-                session?.attempted = 0
-                session?.total = 0
-                finalResult = .networkChanged
+                if let session { self?.invalidateNetwork(session) }
+                return
             } else if (session?.remoteRowCount ?? 0) > 0, result == .unavailable || result == .noEligibleAddresses {
                 finalResult = .completed(replies: [], incomplete: result == .unavailable)
             } else {
                 finalResult = result
             }
             session?.outcome = finalResult
+        }
+    }
+
+    private func invalidateNetwork(_ session: LANDiscoverySession) {
+        session.identities = [:]
+        session.ipv6Identities = [:]
+        session.selectedRowID = nil
+        session.rows = []
+        session.scannedSubnet = nil
+        session.attempted = 0
+        session.total = 0
+        session.identifying = false
+        session.outcome = .networkChanged
+    }
+
+    nonisolated private static func recordServiceDiscovery(
+        _ collector: @escaping LANDiscoveryServiceCollector, interface: UInt32, scope: LANDiscoverySSDP.Scope,
+        scopeIsCurrent: @escaping @Sendable () async -> Bool,
+        record: @escaping @Sendable (LANDiscoveryAdvertisement) async -> Void
+    ) async {
+        guard await scopeIsCurrent() else { return }
+        let (events, continuation) = AsyncStream<LANDiscoveryAdvertisement>.makeStream()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                defer { continuation.finish() }
+                guard !Task.isCancelled else { return }
+                await collector(interface, scope, .init(emit: { _ = continuation.yield($0) }, isCurrent: scopeIsCurrent))
+            }
+            for await item in events {
+                guard !Task.isCancelled else { break }
+                if let address = item.endpoint.ipv4, scope.allows(address) { await record(item) }
+            }
+            if Task.isCancelled { group.cancelAll() }
+            await group.waitForAll()
         }
     }
 }
@@ -2353,7 +2588,7 @@ public struct LANDeviceDiscoveryPage: View {
 
     private var custom: Bool { state.mode == .custom }
     private var locked: Bool { custom && !allowsCustomSubnet }
-    private var isScanning: Bool { state.activeMode == state.mode }
+    private var isScanning: Bool { state.activeMode == state.mode && state.visibleSession.outcome == nil }
     private var session: LANDiscoverySession { state.visibleSession }
     private var rows: [LANDiscoveryReply] { session.rows }
 
