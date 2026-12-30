@@ -34,16 +34,44 @@ public struct SettingsView: View {
     @AppStorage("regulatoryRegionOverride") private var regionOverride: String = "auto"
     @AppStorage("mcpEnabled") private var mcpEnabled: Bool = false
     @AppStorage("mcpPort") private var mcpPort: Int = AppEnvironment.current.defaultMCPPort
-    @AppStorage("appearance") private var appearance: String = "system"
-    @AppStorage(ChristmasThemePreferences.invitationHandledStorageKey) private var christmasInvitationHandled = false
+    private let appearanceStore = SeasonalAppearanceStore.shared
     @AppStorage(OverviewVisualStyle.storageKey) private var overviewVisualStyleRaw = OverviewVisualStyle.system.rawValue
     @AppStorage("hideTitleBadge") private var hideTitleBadge = true
     @AppStorage("menuBarEnabled") private var menuBarEnabled = true
     @AppStorage("apRadarSoundPreset") private var apRadarSoundPresetRaw = APRadarSoundPreset.softPulse.rawValue
     @AppStorage("apRadarGeigerUnlocked") private var apRadarGeigerUnlocked = false
 
-    private var appearanceTheme: WiFiLensAppearanceTheme {
-        WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
+    private var appearanceTheme: WiFiLensAppearanceTheme { appearanceStore.appearance }
+
+    private var appearanceChoice: Binding<SeasonalAppearanceChoice> {
+        Binding(get: { appearanceStore.pickerChoice }, set: { appearanceStore.select($0) })
+    }
+
+    private var appearancePickerContent: some View {
+        Picker(
+            String(localized: "settings.appearance.theme_label", comment: "Theme picker label"),
+            selection: appearanceChoice.animation(reduceMotion ? nil : .snappy(duration: 0.2))
+        ) {
+            Text(String(localized: "common.label.system", comment: "Follow system setting option"))
+                .tag(SeasonalAppearanceChoice.base(.system))
+            Text(String(localized: "common.label.light", comment: "Light appearance theme option"))
+                .tag(SeasonalAppearanceChoice.base(.light))
+            Text(String(localized: "common.label.dark", comment: "Dark appearance theme option"))
+                .tag(SeasonalAppearanceChoice.base(.dark))
+            ForEach(appearanceStore.selectableThemes) { theme in
+                Label(theme.pickerLabel, systemImage: theme.icon)
+                    .tag(SeasonalAppearanceChoice.seasonal(theme.id))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var appearancePicker: some View {
+        if appearanceStore.prefersMenuPicker {
+            appearancePickerContent.pickerStyle(.menu)
+        } else {
+            appearancePickerContent.pickerStyle(.segmented)
+        }
     }
 
     private var overviewVisualStyleSelection: Binding<String> {
@@ -217,32 +245,10 @@ public struct SettingsView: View {
 
                     // MARK: - Appearance
                     Section {
-                        Picker(
-                            String(localized: "settings.appearance.theme_label", comment: "Theme picker label"),
-                            selection: $appearance.animation(reduceMotion ? nil : .snappy(duration: 0.2))
-                        ) {
-                            Text(String(localized: "common.label.system", comment: "Follow system setting option")).tag(
-                                "system")
-                            Text(String(localized: "common.label.light", comment: "Light appearance theme option")).tag(
-                                "light")
-                            Text(String(localized: "common.label.dark", comment: "Dark appearance theme option")).tag(
-                                "dark")
-                            if ChristmasThemePreferences.isChristmasThemeSelectable(
-                                invitationHandled: christmasInvitationHandled,
-                                selectedTheme: appearanceTheme
-                            ) {
-                                Label(
-                                    String(
-                                        localized: "settings.appearance.theme_christmas",
-                                        comment: "Christmas appearance theme option"),
-                                    systemImage: "gift.fill"
-                                ).tag(WiFiLensAppearanceTheme.christmas.rawValue)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .tint(appearanceTheme.seasonalPalette?.accent)
-                        .wiFiLensThemeSurface(.control, in: Capsule(), fallback: Color.clear)
-                        .accessibilityIdentifier("settings-theme-picker")
+                        appearancePicker
+                            .tint(appearanceTheme.seasonalPalette?.accent)
+                            .wiFiLensThemeSurface(.control, in: Capsule(), fallback: Color.clear)
+                            .accessibilityIdentifier("settings-theme-picker")
                         Picker(
                             String(
                                 localized: "settings.appearance.overview_style_label",

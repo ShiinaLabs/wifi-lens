@@ -67,7 +67,6 @@ private struct BluetoothIconShape: Shape {
 
 public struct SidebarView: View {
     @Environment(\.wiFiLensAccentColor) private var iconTint
-    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
     @Binding var selectedPage: SidebarPage
     var isWiFiAvailable: Bool
     var configuration: WiFiLensEditionConfiguration
@@ -163,19 +162,7 @@ public struct SidebarView: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            GeometryReader { geometry in
-                if appearanceTheme == .christmas, geometry.size.height >= 760, geometry.size.width >= 160 {
-                    Image("ChristmasSidebarSprig")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 156, height: 52)
-                        .offset(x: -40)
-                        .padding(.bottom, 26)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                }
-            }
-            .clipped()
-            .wiFiLensStaticDecoration()
+            SeasonalDecoration(placement: .sidebar).clipped()
         }
         .id(selectedPage)
         .background(.ultraThinMaterial)

@@ -268,34 +268,10 @@ enum OSSEditionAssembly {
         @MainActor
         static func debugCommands(
             showMainWindow: @escaping (SidebarPage) -> Void,
-            showChristmasThemeInvitation: @escaping () -> Void
+            showSeasonalInvitation: @escaping (String) -> Void
         ) -> some Commands {
             CommandMenu("Debug") {
-                Menu("Christmas Theme") {
-                    Button("Show Invitation Now") {
-                        showChristmasThemeInvitation()
-                    }
-                    Button("Activate Christmas Theme") {
-                        UserDefaults.standard.set(
-                            WiFiLensAppearanceTheme.christmas.rawValue,
-                            forKey: ChristmasThemePreferences.appearanceStorageKey
-                        )
-                        UserDefaults.standard.set(
-                            true,
-                            forKey: ChristmasThemePreferences.invitationHandledStorageKey
-                        )
-                    }
-                    Button("Reset Christmas Theme State") {
-                        UserDefaults.standard.set(
-                            WiFiLensAppearanceTheme.system.rawValue,
-                            forKey: ChristmasThemePreferences.appearanceStorageKey
-                        )
-                        UserDefaults.standard.set(
-                            false,
-                            forKey: ChristmasThemePreferences.invitationHandledStorageKey
-                        )
-                    }
-                }
+                SeasonalDebugMenu(showInvitation: showSeasonalInvitation)
                 Divider()
                 Picker(
                     "Gateway Supplemental Trace",
@@ -462,11 +438,11 @@ enum EditionAppShell {
         @MainActor
         static func debugCommands(
             showMainWindow: @escaping (SidebarPage) -> Void,
-            showChristmasThemeInvitation: @escaping () -> Void
+            showSeasonalInvitation: @escaping (String) -> Void
         ) -> some Commands {
             OSSEditionAssembly.debugCommands(
                 showMainWindow: showMainWindow,
-                showChristmasThemeInvitation: showChristmasThemeInvitation
+                showSeasonalInvitation: showSeasonalInvitation
             )
         }
     #endif

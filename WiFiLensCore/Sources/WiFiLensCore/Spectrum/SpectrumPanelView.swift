@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct SpectrumPanelView: View {
-    @AppStorage("appearance") private var appearance: String = "system"
     @Bindable var viewModel: ScannerViewModel
     let panelID: SpectrumPanelID
     let isVendorColumnAvailable: Bool
@@ -12,10 +11,6 @@ struct SpectrumPanelView: View {
     @Binding var hiddenColumns: Set<String>
     let canRemove: Bool
     let onRemove: (() -> Void)?
-
-    private var appearanceTheme: WiFiLensAppearanceTheme {
-        WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
-    }
 
     init(
         viewModel: ScannerViewModel,
@@ -47,11 +42,6 @@ struct SpectrumPanelView: View {
             chartContent
         }
         .padding(.trailing, 8)
-        .environment(\.wiFiLensAppearanceTheme, appearanceTheme)
-        .environment(
-            \.wiFiLensAccentColor,
-            appearanceTheme.seasonalPalette?.accent ?? .accentColor
-        )
     }
 
     // MARK: - Toolbar

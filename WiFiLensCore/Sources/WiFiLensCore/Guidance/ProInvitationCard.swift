@@ -44,7 +44,7 @@ struct ProInvitationCard: View {
                         palette?.foreground ?? Color.primary
                     )
             } icon: {
-                Image(systemName: appearanceTheme == .christmas ? "gift.fill" : "sparkles")
+                Image(systemName: appearanceTheme.seasonalTheme?.icon ?? "sparkles")
                     .foregroundStyle(
                         palette?.emphasis ?? Color.accentColor
                     )

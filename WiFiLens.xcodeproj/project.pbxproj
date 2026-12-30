@@ -308,6 +308,7 @@
 		FBA0002C00000000000000002C /* SettingsPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBA0002F00000000000000002F /* SettingsPageTests.swift */; };
 		FBA9DAC030C3246D003678E4 /* ChristmasThemePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBAAB56E30C3246D0064B9B2 /* ChristmasThemePreferences.swift */; };
 		FBE0879430E53E0F0035E708 /* WiFiLensAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBDE76BC30E53E0F00C74DC6 /* WiFiLensAppearance.swift */; };
+		FBAD446530E5435100754C5B /* SeasonalAppearanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB57B3730E543510063DC59 /* SeasonalAppearanceStore.swift */; };
 		FBA9F559DD69721C0606D932 /* SnapshotToChartAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DF6EC372BC36F1607E2F09B /* SnapshotToChartAdapter.swift */; };
 		FBB1F0AC2FC61E3D00E9D2C6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FBB1F0AB2FC61E3D00E9D2C6 /* Localizable.xcstrings */; };
 		FBB2CA8E2FC0E14000FC2D2C /* BuildConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB2CA8B2FC0E14000FC2D2C /* BuildConfig.swift */; };
@@ -690,6 +691,7 @@
 		FBA0002F00000000000000002F /* SettingsPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPageTests.swift; sourceTree = "<group>"; };
 		FBAAB56E30C3246D0064B9B2 /* ChristmasThemePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasThemePreferences.swift; sourceTree = "<group>"; };
 		FBDE76BC30E53E0F00C74DC6 /* WiFiLensAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiLensAppearance.swift; sourceTree = "<group>"; };
+		FBB57B3730E543510063DC59 /* SeasonalAppearanceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonalAppearanceStore.swift; sourceTree = "<group>"; };
 		FBB1F0AB2FC61E3D00E9D2C6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		FBB2CA8B2FC0E14000FC2D2C /* BuildConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildConfig.swift; sourceTree = "<group>"; };
 		FBBCD47730C32471004F7309 /* ChristmasThemePreferencesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasThemePreferencesTests.swift; sourceTree = "<group>"; };
@@ -1412,6 +1414,7 @@
 				3950EE766274E0625D49E9B2 /* WiFiLensUpdateChecking.swift */,
 				FBAAB56E30C3246D0064B9B2 /* ChristmasThemePreferences.swift */,
 				FBDE76BC30E53E0F00C74DC6 /* WiFiLensAppearance.swift */,
+				FBB57B3730E543510063DC59 /* SeasonalAppearanceStore.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -1951,6 +1954,7 @@
 				779BC1247711A4383FE875AD /* GuidanceStateStore.swift in Sources */,
 				FBA9DAC030C3246D003678E4 /* ChristmasThemePreferences.swift in Sources */,
 				FBE0879430E53E0F0035E708 /* WiFiLensAppearance.swift in Sources */,
+				FBAD446530E5435100754C5B /* SeasonalAppearanceStore.swift in Sources */,
 				46DC9C1CEF7DDE97168B4B1C /* ProInvitationCard.swift in Sources */,
 				2390AAA183666B1E3BE6A63D /* HTTPSControlEndpointCheck.swift in Sources */,
 				4F16E320A83519F31041DD4E /* IPv6ControlEndpointCheck.swift in Sources */,

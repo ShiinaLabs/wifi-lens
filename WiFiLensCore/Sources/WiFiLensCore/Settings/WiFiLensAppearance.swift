@@ -13,7 +13,7 @@ public enum WiFiLensThemeSurfaceRole {
 
 /// The non-seasonal appearance choices. A seasonal presentation can specify a
 /// different effective scheme without making that scheme the user's preference.
-public enum WiFiLensBaseAppearance: String, CaseIterable, Equatable, Sendable {
+public enum WiFiLensBaseAppearance: String, CaseIterable, Codable, Hashable, Sendable {
     case system
     case light
     case dark
@@ -22,7 +22,8 @@ public enum WiFiLensBaseAppearance: String, CaseIterable, Equatable, Sendable {
 /// Semantic tokens shared by controls, tables, and other themed surfaces.
 /// A nil palette keeps each view's original native/system rendering.
 public struct WiFiLensSeasonalPalette: Sendable {
-    public let requiredBaseAppearance: WiFiLensBaseAppearance
+    /// Nil styles the current base without overriding the user preference.
+    public let requiredBaseAppearance: WiFiLensBaseAppearance?
     public let accent: Color
     public let foreground: Color
     public let emphasis: Color
@@ -48,33 +49,23 @@ public struct WiFiLensSeasonalPalette: Sendable {
     }
 }
 
-/// Compatibility facade for the shipped single-picker UserDefaults value.
-/// A seasonal selection has no stored base preference in the legacy format.
-/// Do not synthesize or persist a previous preference that was never recorded.
-public enum WiFiLensAppearanceTheme: String, CaseIterable, Equatable, Sendable {
-    case system
-    case light
-    case dark
-    case christmas
+/// Resolved presentation, not a persisted picker value. Its base preference and
+/// optional seasonal descriptor are independent; all shared views use this
+/// same presentation snapshot regardless of the edition.
+public struct WiFiLensAppearanceTheme: Equatable, Sendable {
+    public let basePreference: WiFiLensBaseAppearance
+    public let seasonalTheme: SeasonalThemeDescriptor?
 
-    public var basePreference: WiFiLensBaseAppearance? {
-        switch self {
-        case .system: .system
-        case .light: .light
-        case .dark: .dark
-        case .christmas: nil
-        }
-    }
+    public static let system = WiFiLensAppearanceTheme(basePreference: .system, seasonalTheme: nil)
 
-    public var seasonalPalette: WiFiLensSeasonalPalette? {
-        switch self {
-        case .christmas: ChristmasThemePalette.appearance
-        case .system, .light, .dark: nil
-        }
-    }
+    public var seasonalPalette: WiFiLensSeasonalPalette? { seasonalTheme?.palette }
 
     public var effectiveBaseAppearance: WiFiLensBaseAppearance {
-        seasonalPalette?.requiredBaseAppearance ?? basePreference ?? .system
+        seasonalPalette?.requiredBaseAppearance ?? basePreference
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.basePreference == rhs.basePreference && lhs.seasonalTheme?.id == rhs.seasonalTheme?.id
     }
 }
 
@@ -128,24 +119,38 @@ extension View {
 /// layers. It supplies no animation, scheduling or layout policy.
 extension View {
     func wiFiLensStaticDecoration() -> some View {
-        allowsHitTesting(false).accessibilityHidden(true)
+        allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .transaction {
+                $0.animation = nil
+                $0.disablesAnimations = true
+            }
     }
 }
 
 /// A local civil-date window with an inclusive start and exclusive end.
 /// The calendar and time zone are deterministic and independent of system locale.
-struct SeasonalInvitationWindow {
-    let start: DateComponents
-    let end: DateComponents
+public struct SeasonalInvitationWindow: Sendable {
+    public let start: DateComponents
+    public let end: DateComponents
 
-    func contains(_ date: Date, timeZone: TimeZone) -> Bool {
+    public init(start: DateComponents, end: DateComponents) {
+        self.start = start
+        self.end = end
+    }
+
+    func bounds(timeZone: TimeZone) -> Range<Date>? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         guard let lowerBound = Self.boundary(start, calendar: calendar),
             let upperBound = Self.boundary(end, calendar: calendar),
             lowerBound < upperBound
-        else { return false }
-        return date >= lowerBound && date < upperBound
+        else { return nil }
+        return lowerBound..<upperBound
+    }
+
+    public func contains(_ date: Date, timeZone: TimeZone) -> Bool {
+        bounds(timeZone: timeZone)?.contains(date) ?? false
     }
 
     private static func boundary(_ day: DateComponents, calendar: Calendar) -> Date? {

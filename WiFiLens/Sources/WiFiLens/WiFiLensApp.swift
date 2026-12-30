@@ -15,7 +15,7 @@ import SwiftUI
 
 #if DEBUG
 extension Notification.Name {
-    static let debugShowChristmasThemeInvitation = Notification.Name("WiFiLens.debug.showChristmasThemeInvitation")
+    static let debugShowSeasonalInvitation = Notification.Name("WiFiLens.debug.showSeasonalInvitation")
 }
 #endif
 
@@ -100,7 +100,7 @@ private struct AppRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @AppStorage("appearance") private var appearance: String = "system"
+    private let appearanceStore = SeasonalAppearanceStore.shared
     @AppStorage("hideTitleBadge") private var hideTitleBadge = true
     @AppStorage("bleEnabled") private var bleEnabled: Bool = false
     @State private var sidebarVisibility =
@@ -119,8 +119,6 @@ private struct AppRootView: View {
     )
     @State private var isBadgeBarPresented = false
     @State private var badgeBarPresentation: BadgeBarPresentation?
-    @State private var christmasThemePreferences = ChristmasThemePreferences()
-    @State private var showsChristmasThemeInvitation = false
     @State private var showsPermissionGuide = false
     @State private var completedPermissionStartup = false
     @State private var consideredStartupPermissionGuide = false
@@ -551,7 +549,7 @@ private struct AppRootView: View {
                 detailContent
             }
             .background(
-                WiFiLensAppearanceTheme(rawValue: appearance)?.seasonalPalette?.surface(.canvas) ?? Color.clear
+                appearanceStore.appearance.seasonalPalette?.surface(.canvas) ?? Color.clear
             )
             .onChange(of: selectedPage) { _, newPage in
                 handleSelectedPageChange(newPage)
@@ -642,7 +640,7 @@ private struct AppRootView: View {
         .task(id: scenePhase) {
             if scenePhase == .active {
                 await Task.yield()
-                presentChristmasThemeInvitationIfEligible()
+                presentSeasonalInvitationIfEligible()
             }
             let configuration = EditionAssemblyProvider.configuration
             guard configuration.guidanceConfiguration.localMarketingPolicyEnabled else { return }
@@ -760,7 +758,7 @@ private struct AppRootView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active, !ProcessInfo.processInfo.isRunningUnderTestHost {
-                presentChristmasThemeInvitationIfEligible()
+                presentSeasonalInvitationIfEligible()
                 if !EditionAppShell.isControlledDemoSession {
                     EditionAssemblyProvider.configuration.guidanceCoordinator.recordAppActive()
                 }
@@ -777,30 +775,41 @@ private struct AppRootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            presentChristmasThemeInvitationIfEligible()
+            presentSeasonalInvitationIfEligible()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            if let window = notification.object as? NSWindow, window === hostWindow {
+                presentSeasonalInvitationIfEligible()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { notification in
+            if let window = notification.object as? NSWindow, window === hostWindow {
+                appearanceStore.release(owner: sceneState.id)
+            }
+        }
+        .onDisappear { appearanceStore.release(owner: sceneState.id) }
         #if DEBUG
-            .onReceive(NotificationCenter.default.publisher(for: .debugShowChristmasThemeInvitation)) { notification in
+            .onReceive(NotificationCenter.default.publisher(for: .debugShowSeasonalInvitation)) { notification in
                 guard let hostWindow,
                     let targetWindow = notification.object as? NSWindow,
-                    targetWindow === hostWindow
-                else {
-                    return
-                }
-                showsChristmasThemeInvitation = true
+                    targetWindow === hostWindow,
+                    let occurrenceID = notification.userInfo?["occurrenceID"] as? String
+                else { return }
+                appearanceStore.debugClaim(occurrenceID: occurrenceID, owner: sceneState.id)
             }
         #endif
         .modifier(
-            ChristmasThemeInvitationModifier(
-                isPresented: $showsChristmasThemeInvitation,
-                preferences: christmasThemePreferences
+            SeasonalInvitationModifier(
+                presentation: appearanceStore.presentation(for: sceneState.id),
+                resolve: { claim, activate in
+                    _ = appearanceStore.resolve(claim, activate: activate)
+                }
             )
         )
     }
 
-    private func presentChristmasThemeInvitationIfEligible() {
-        guard !showsChristmasThemeInvitation,
-            !ProcessInfo.processInfo.isRunningUnderTestHost,
+    private func presentSeasonalInvitationIfEligible() {
+        guard !ProcessInfo.processInfo.isRunningUnderTestHost,
             EditionAssemblyProvider.configuration.shouldStartObservationRuntime,
             !EditionAppShell.isControlledDemoSession,
             let hostWindow,
@@ -813,40 +822,32 @@ private struct AppRootView: View {
             return
         }
 
-        if christmasThemePreferences.shouldPresentInvitation(
+        appearanceStore.claimInvitation(
+            for: sceneState.id,
             at: Date(),
-            activation: .userInitiatedForeground
-        ) {
-            showsChristmasThemeInvitation = true
-        }
+            isForegroundActivation: true
+        )
     }
 }
 
-private struct ChristmasThemeInvitationModifier: ViewModifier {
-    @Binding var isPresented: Bool
-    let preferences: ChristmasThemePreferences
+private struct SeasonalInvitationModifier: ViewModifier {
+    let presentation: SeasonalInvitationPresentation?
+    let resolve: (SeasonalInvitationClaim, Bool) -> Void
 
     func body(content: Content) -> some View {
         content.overlay {
-            if isPresented {
+            if let presentation {
                 ZStack {
                     Rectangle()
                         .fill(.black.opacity(0.24))
                         .ignoresSafeArea()
-                        .onTapGesture {
-                            preferences.resolveInvitation(.keepCurrentTheme)
-                            isPresented = false
-                        }
+                        .onTapGesture { resolve(presentation.claim, false) }
 
-                    ChristmasThemeInvitationCard(
-                        onSwitch: {
-                            preferences.resolveInvitation(.switchToChristmas)
-                            isPresented = false
-                        },
-                        onKeep: {
-                            preferences.resolveInvitation(.keepCurrentTheme)
-                            isPresented = false
-                        }
+                    SeasonalInvitationCard(
+                        theme: presentation.theme,
+                        copy: presentation.occurrence.invitation,
+                        onSwitch: { resolve(presentation.claim, true) },
+                        onKeep: { resolve(presentation.claim, false) }
                     )
                     .shadow(color: .black.opacity(0.28), radius: 24, y: 12)
                 }
@@ -856,58 +857,34 @@ private struct ChristmasThemeInvitationModifier: ViewModifier {
     }
 }
 
-private struct ChristmasThemeInvitationCard: View {
+private struct SeasonalInvitationCard: View {
+    let theme: SeasonalThemeDescriptor
+    let copy: SeasonalInvitationCopy
     let onSwitch: () -> Void
     let onKeep: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Rectangle()
-                    .fill(ChristmasThemePalette.deepEvergreen)
-                    .frame(width: 440, height: 160)
-                    .overlay {
-                        LinearGradient(
-                            colors: [.clear, ChristmasThemePalette.deepEvergreen.opacity(0.18)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
-
-                Image("ChristmasInvitationWreath")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 444, height: 164, alignment: .center)
-                    .clipped()
-                    .offset(y: 2)
-                    .compositingGroup()
-
-                Image(systemName: "wifi")
-                    .font(.system(size: 34, weight: .medium))
-                    .foregroundStyle(ChristmasThemePalette.gold)
-                    .shadow(color: .black.opacity(0.32), radius: 5, x: 0, y: 2)
+            if let banner = theme.invitationBanner {
+                banner()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .frame(width: 440, height: 160)
-            .accessibilityHidden(true)
 
             VStack(spacing: 16) {
                 Text(
-                    String(
-                        localized: "seasonal.christmas.invitation.title",
-                        comment: "Christmas theme invitation title")
+                    copy.title
                 )
                 .font(.system(size: 24, weight: .semibold, design: .serif))
-                .foregroundStyle(ChristmasThemePalette.deepEvergreen)
+                .foregroundStyle(theme.palette.foreground)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
                 Text(
-                    String(
-                        localized: "seasonal.christmas.invitation.message",
-                        comment: "Brief explanation of the Christmas theme invitation")
+                    copy.message
                 )
                 .font(.body)
-                .foregroundStyle(ChristmasThemePalette.deepEvergreen.opacity(0.78))
+                .foregroundStyle(theme.palette.foreground.opacity(0.78))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 360)
@@ -915,29 +892,25 @@ private struct ChristmasThemeInvitationCard: View {
                 HStack(spacing: 12) {
                     Button(action: onKeep) {
                         Text(
-                            String(
-                                localized: "seasonal.christmas.invitation.keep",
-                                comment: "Keep the current theme from the Christmas invitation")
+                            copy.keep
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                     }
                     .buttonStyle(.bordered)
-                    .tint(ChristmasThemePalette.evergreen)
+                    .tint(theme.palette.accent)
                     .controlSize(.large)
 
                     Button(action: onSwitch) {
                         Label(
-                            String(
-                                localized: "seasonal.christmas.invitation.switch",
-                                comment: "Choose the Christmas theme from its invitation"),
-                            systemImage: "gift.fill"
+                            copy.activate,
+                            systemImage: theme.icon
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(ChristmasThemePalette.cranberry)
+                    .tint(theme.palette.emphasis)
                     .controlSize(.large)
                 }
             }
@@ -946,20 +919,26 @@ private struct ChristmasThemeInvitationCard: View {
             .padding(.bottom, 24)
         }
         .frame(width: 440)
-        .background(ChristmasThemePalette.card, in: RoundedRectangle(cornerRadius: 22))
+        .background(theme.palette.card, in: RoundedRectangle(cornerRadius: 22))
         .clipShape(RoundedRectangle(cornerRadius: 22))
     }
 }
 
 #if DEBUG
-    #Preview("Christmas invitation") {
-        ChristmasThemeInvitationCard(onSwitch: {}, onKeep: {})
-            .frame(width: 440)
-            .background(ChristmasThemePalette.card, in: RoundedRectangle(cornerRadius: 22))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .padding(24)
-            .background(ChristmasThemePalette.snow)
-            .preferredColorScheme(.light)
+    #Preview("Seasonal invitation") {
+        if let occurrence = SeasonalAppearanceCatalog.production.occurrences.first,
+            let theme = SeasonalAppearanceCatalog.production.themes.first(where: { $0.id == occurrence.themeID })
+        {
+            SeasonalInvitationCard(theme: theme, copy: occurrence.invitation, onSwitch: {}, onKeep: {})
+                .frame(width: 440)
+                .padding(24)
+                .background(theme.palette.canvas)
+                .preferredColorScheme(
+                    theme.palette.requiredBaseAppearance == nil || theme.palette.requiredBaseAppearance == .system
+                        ? nil
+                        : (theme.palette.requiredBaseAppearance == .dark ? .dark : .light)
+                )
+        }
     }
 #endif
 
@@ -2011,7 +1990,7 @@ struct WiFiLensApp: App {
     @AppStorage("mcpEnabled") private var mcpEnabled: Bool = false
     @AppStorage("mcpPort") private var mcpPort: Int = AppEnvironment.current.defaultMCPPort
     @State private var mcpLifecycleTask: Task<Void, Never>? = nil
-    @AppStorage("appearance") private var appearance: String = "system"
+    private let appearanceStore = SeasonalAppearanceStore.shared
     @AppStorage("bleEnabled") private var bleEnabled: Bool = false
     @AppStorage("menuBarEnabled") private var menuBarEnabled: Bool = true
 
@@ -2058,23 +2037,20 @@ struct WiFiLensApp: App {
                 width: MainWindowSizing.defaultSize.width,
                 height: MainWindowSizing.defaultSize.height
             )
-            .onChange(of: appearance) { _, newValue in
+            .onChange(of: appearanceStore.appearance.effectiveBaseAppearance) { _, newValue in
                 guard let app = NSApp else { return }
-                let target: NSAppearance?
-                switch newValue {
-                case "light": target = NSAppearance(named: .aqua)
-                case "dark": target = NSAppearance(named: .darkAqua)
-                default:
-                    let name = app.effectiveAppearance.name
-                    target =
-                        name == .darkAqua || name == .vibrantDark
-                        ? NSAppearance(named: .darkAqua)
-                        : NSAppearance(named: .aqua)
+                let scheme: ColorScheme? = switch newValue {
+                case .light: .light
+                case .dark: .dark
+                case .system: systemColorScheme
                 }
-                guard let target else { return }
+                guard let scheme,
+                    let target = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+                else { return }
+                let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.4
-                    ctx.allowsImplicitAnimation = true
+                    ctx.duration = reduceMotion ? 0 : 0.4
+                    ctx.allowsImplicitAnimation = !reduceMotion
                     for window in app.windows {
                         window.animator().appearance = target
                     }
@@ -2222,12 +2198,13 @@ struct WiFiLensApp: App {
                     #if PRO
                         EditionAppShell.debugCommands(
                             showMainWindow: { showMainWindow(route: $0) },
-                            showChristmasThemeInvitation: {
+                            showSeasonalInvitation: { occurrenceID in
                                 openMainWindow()
                                 guard let mainWindow = mainWindowLifecycle.activeWindow else { return }
                                 NotificationCenter.default.post(
-                                    name: .debugShowChristmasThemeInvitation,
-                                    object: mainWindow
+                                    name: .debugShowSeasonalInvitation,
+                                    object: mainWindow,
+                                    userInfo: ["occurrenceID": occurrenceID]
                                 )
                             },
                             showPermissionGuide: {
@@ -2238,12 +2215,13 @@ struct WiFiLensApp: App {
                     #else
                         EditionAppShell.debugCommands(
                             showMainWindow: { showMainWindow(route: $0) },
-                            showChristmasThemeInvitation: {
+                            showSeasonalInvitation: { occurrenceID in
                                 openMainWindow()
                                 guard let mainWindow = mainWindowLifecycle.activeWindow else { return }
                                 NotificationCenter.default.post(
-                                    name: .debugShowChristmasThemeInvitation,
-                                    object: mainWindow
+                                    name: .debugShowSeasonalInvitation,
+                                    object: mainWindow,
+                                    userInfo: ["occurrenceID": occurrenceID]
                                 )
                             }
                         )
@@ -2303,7 +2281,7 @@ struct WiFiLensApp: App {
     }
 
     private var selectedAppearanceTheme: WiFiLensAppearanceTheme {
-        WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
+        appearanceStore.appearance
     }
 
     private var colorScheme: ColorScheme? {

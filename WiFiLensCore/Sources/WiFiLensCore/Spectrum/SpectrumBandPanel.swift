@@ -2,14 +2,14 @@ import AppKit
 import SwiftUI
 
 struct SpectrumBandPanel: View {
-    @AppStorage("appearance") private var appearance: String = "system"
+    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
     let viewModel: ScannerViewModel
     let panelID: SpectrumPanelID
     let band: ChannelBand
     @Binding var selectedNetworkID: String?
 
     private var seasonalPalette: WiFiLensSeasonalPalette? {
-        WiFiLensAppearanceTheme(rawValue: appearance)?.seasonalPalette
+        appearanceTheme.seasonalPalette
     }
 
     var bandVM: BandChartViewModel {

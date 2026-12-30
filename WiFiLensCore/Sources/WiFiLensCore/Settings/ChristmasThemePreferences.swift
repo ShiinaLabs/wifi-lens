@@ -37,84 +37,126 @@ public enum ChristmasThemePalette {
     }
 }
 
-public enum ChristmasThemeInvitationActivation: Equatable, Sendable {
-    case userInitiatedForeground
-    case backgroundAgent
-}
+/// The only shipped theme and occurrence. Future activities add their own
+/// descriptors/artwork here in the catalog; generic UI and preference code do
+/// not branch on these IDs.
+enum Christmas2026Appearance {
+    static let theme = SeasonalThemeDescriptor(
+        id: "christmas",
+        pickerLabelKey: "settings.appearance.theme_christmas",
+        icon: "gift.fill",
+        palette: ChristmasThemePalette.appearance,
+        legacyAppearanceValue: "christmas",
+        overviewDecoration: { size in AnyView(ChristmasOverviewArtwork(size: size)) },
+        sidebarDecoration: { size in AnyView(ChristmasSidebarArtwork(size: size)) },
+        invitationBanner: { AnyView(ChristmasInvitationBanner()) }
+    )
 
-public enum ChristmasThemeInvitationChoice: Equatable, Sendable {
-    case switchToChristmas
-    case keepCurrentTheme
-}
-
-@MainActor
-public final class ChristmasThemePreferences {
-    public static let appearanceStorageKey = "appearance"
-    public static let invitationHandledStorageKey = "christmasThemeInvitationHandled"
-
-    private let defaults: UserDefaults
-
-    public init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
-
-    public var selectedTheme: WiFiLensAppearanceTheme {
-        get {
-            WiFiLensAppearanceTheme(rawValue: defaults.string(forKey: Self.appearanceStorageKey) ?? "") ?? .system
-        }
-        set {
-            defaults.set(newValue.rawValue, forKey: Self.appearanceStorageKey)
-        }
-    }
-
-    public private(set) var invitationHandled: Bool {
-        get { defaults.bool(forKey: Self.invitationHandledStorageKey) }
-        set { defaults.set(newValue, forKey: Self.invitationHandledStorageKey) }
-    }
-
-    nonisolated static func isChristmasThemeSelectable(
-        invitationHandled: Bool,
-        selectedTheme: WiFiLensAppearanceTheme
-    ) -> Bool {
-        invitationHandled || selectedTheme == .christmas
-    }
-
-    public func shouldPresentInvitation(
-        at date: Date,
-        activation: ChristmasThemeInvitationActivation,
-        timeZone: TimeZone = .current
-    ) -> Bool {
-        switch SeasonalInvitationPolicy.decision(
-            isForegroundActivation: activation == .userInitiatedForeground,
-            wasHandled: invitationHandled,
-            isWithinWindow: Self.isWithinInvitationWindow(date, timeZone: timeZone),
-            isSelected: selectedTheme == .christmas
-        ) {
-        case .skip:
-            return false
-        case .consume:
-            invitationHandled = true
-            return false
-        case .present:
-            return true
-        }
-    }
-
-    public func resolveInvitation(_ choice: ChristmasThemeInvitationChoice) {
-        if choice == .switchToChristmas {
-            selectedTheme = .christmas
-        }
-        invitationHandled = true
-    }
-
-    public func dismissInvitation() {
-        resolveInvitation(.keepCurrentTheme)
-    }
-
-    nonisolated public static func isWithinInvitationWindow(_ date: Date, timeZone: TimeZone = .current) -> Bool {
-        SeasonalInvitationWindow(
+    static let occurrence = SeasonalOccurrence(
+        id: "christmas-2026",
+        themeID: theme.id,
+        window: SeasonalInvitationWindow(
             start: DateComponents(year: 2026, month: 12, day: 25),
             end: DateComponents(year: 2027, month: 1, day: 1)
-        ).contains(date, timeZone: timeZone)
+        ),
+        priority: 0,
+        invitation: SeasonalInvitationCopy(
+            titleKey: "seasonal.christmas.invitation.title",
+            messageKey: "seasonal.christmas.invitation.message",
+            keepKey: "seasonal.christmas.invitation.keep",
+            activateKey: "seasonal.christmas.invitation.switch"
+        ),
+        legacyHandledStorageKey: "christmasThemeInvitationHandled"
+    )
+}
+
+private struct ChristmasOverviewArtwork: View {
+    let size: CGSize
+
+    var body: some View {
+        let cardWidth: CGFloat = 640
+        let leftGutter = max(0, (size.width - cardWidth) / 2 - 24)
+        ZStack(alignment: .topLeading) {
+            LinearGradient(
+                colors: [
+                    ChristmasThemePalette.evergreen.opacity(0.14),
+                    ChristmasThemePalette.evergreen.opacity(0.065),
+                    .clear,
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 380)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
+
+            RadialGradient(
+                colors: [
+                    ChristmasThemePalette.frost.opacity(0.34),
+                    ChristmasThemePalette.frost.opacity(0.14),
+                    .clear,
+                ],
+                center: .bottomLeading,
+                startRadius: 12,
+                endRadius: 500
+            )
+            .ignoresSafeArea()
+
+            if leftGutter > 96 {
+                Image("ChristmasOverviewSnowflakes")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: leftGutter, height: size.height * 0.76, alignment: .topLeading)
+                    .opacity(0.52)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct ChristmasSidebarArtwork: View {
+    let size: CGSize
+
+    var body: some View {
+        if size.height >= 760, size.width >= 160 {
+            Image("ChristmasSidebarSprig")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 156, height: 52)
+                .offset(x: -40)
+                .padding(.bottom, 26)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+    }
+}
+
+private struct ChristmasInvitationBanner: View {
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(ChristmasThemePalette.deepEvergreen)
+                .frame(width: 440, height: 160)
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, ChristmasThemePalette.deepEvergreen.opacity(0.18)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+
+            Image("ChristmasInvitationWreath")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 444, height: 164, alignment: .center)
+                .clipped()
+                .offset(y: 2)
+                .compositingGroup()
+
+            Image(systemName: "wifi")
+                .font(.system(size: 34, weight: .medium))
+                .foregroundStyle(ChristmasThemePalette.gold)
+                .shadow(color: .black.opacity(0.32), radius: 5, x: 0, y: 2)
+        }
+        .frame(width: 440, height: 160)
     }
 }
