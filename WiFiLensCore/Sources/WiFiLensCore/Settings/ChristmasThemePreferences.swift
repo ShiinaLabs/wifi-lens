@@ -17,79 +17,23 @@ public enum ChristmasThemePalette {
     public static let alternateTableRow = Color(red: 0.956, green: 0.96, blue: 0.93)
     public static let border = Color(red: 0.78, green: 0.82, blue: 0.76)
 
+    static let appearance = WiFiLensSeasonalPalette(
+        requiredBaseAppearance: .light,
+        accent: accent,
+        foreground: deepEvergreen,
+        emphasis: cranberry,
+        border: border,
+        canvas: snow,
+        card: card,
+        inset: inset,
+        control: control,
+        toolbar: toolbar,
+        tableRow: tableRow,
+        alternateTableRow: alternateTableRow
+    )
+
     public static func surface(_ role: WiFiLensThemeSurfaceRole) -> Color {
-        switch role {
-        case .canvas: snow
-        case .card: card
-        case .inset: inset
-        case .control: control
-        case .toolbar: toolbar
-        case .tableRow: tableRow
-        case .alternateTableRow: alternateTableRow
-        }
-    }
-}
-
-public enum WiFiLensThemeSurfaceRole {
-    case canvas
-    case card
-    case inset
-    case control
-    case toolbar
-    case tableRow
-    case alternateTableRow
-}
-
-public enum WiFiLensAppearanceTheme: String, CaseIterable, Equatable, Sendable {
-    case system
-    case light
-    case dark
-    case christmas
-}
-
-private struct WiFiLensAppearanceThemeKey: EnvironmentKey {
-    static let defaultValue = WiFiLensAppearanceTheme.system
-}
-
-private struct WiFiLensAccentColorKey: EnvironmentKey {
-    static let defaultValue = Color.accentColor
-}
-
-public extension EnvironmentValues {
-    var wiFiLensAppearanceTheme: WiFiLensAppearanceTheme {
-        get { self[WiFiLensAppearanceThemeKey.self] }
-        set { self[WiFiLensAppearanceThemeKey.self] = newValue }
-    }
-
-    var wiFiLensAccentColor: Color {
-        get { self[WiFiLensAccentColorKey.self] }
-        set { self[WiFiLensAccentColorKey.self] = newValue }
-    }
-}
-
-private struct WiFiLensThemeSurfaceModifier<Surface: Shape, Fallback: ShapeStyle>: ViewModifier {
-    @Environment(\.wiFiLensAppearanceTheme) private var appearanceTheme
-    let role: WiFiLensThemeSurfaceRole
-    let shape: Surface
-    let fallback: Fallback
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if appearanceTheme == .christmas {
-            content.background(ChristmasThemePalette.surface(role), in: shape)
-        } else {
-            content.background(fallback, in: shape)
-        }
-    }
-}
-
-public extension View {
-    func wiFiLensThemeSurface<Surface: Shape, Fallback: ShapeStyle>(
-        _ role: WiFiLensThemeSurfaceRole,
-        in shape: Surface,
-        fallback: Fallback
-    ) -> some View {
-        modifier(WiFiLensThemeSurfaceModifier(role: role, shape: shape, fallback: fallback))
+        appearance.surface(role)
     }
 }
 
@@ -140,19 +84,20 @@ public final class ChristmasThemePreferences {
         activation: ChristmasThemeInvitationActivation,
         timeZone: TimeZone = .current
     ) -> Bool {
-        guard activation == .userInitiatedForeground,
-            !invitationHandled,
-            Self.isWithinInvitationWindow(date, timeZone: timeZone)
-        else {
+        switch SeasonalInvitationPolicy.decision(
+            isForegroundActivation: activation == .userInitiatedForeground,
+            wasHandled: invitationHandled,
+            isWithinWindow: Self.isWithinInvitationWindow(date, timeZone: timeZone),
+            isSelected: selectedTheme == .christmas
+        ) {
+        case .skip:
             return false
-        }
-
-        guard selectedTheme != .christmas else {
+        case .consume:
             invitationHandled = true
             return false
+        case .present:
+            return true
         }
-
-        return true
     }
 
     public func resolveInvitation(_ choice: ChristmasThemeInvitationChoice) {
@@ -167,13 +112,9 @@ public final class ChristmasThemePreferences {
     }
 
     nonisolated public static func isWithinInvitationWindow(_ date: Date, timeZone: TimeZone = .current) -> Bool {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        guard let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 25)),
-            let end = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))
-        else {
-            return false
-        }
-        return date >= start && date < end
+        SeasonalInvitationWindow(
+            start: DateComponents(year: 2026, month: 12, day: 25),
+            end: DateComponents(year: 2027, month: 1, day: 1)
+        ).contains(date, timeZone: timeZone)
     }
 }

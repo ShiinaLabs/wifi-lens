@@ -175,8 +175,7 @@ public struct SidebarView: View {
                 }
             }
             .clipped()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .wiFiLensStaticDecoration()
         }
         .id(selectedPage)
         .background(.ultraThinMaterial)

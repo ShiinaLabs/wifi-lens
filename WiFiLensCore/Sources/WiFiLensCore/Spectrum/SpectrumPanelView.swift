@@ -50,7 +50,7 @@ struct SpectrumPanelView: View {
         .environment(\.wiFiLensAppearanceTheme, appearanceTheme)
         .environment(
             \.wiFiLensAccentColor,
-            appearanceTheme == .christmas ? ChristmasThemePalette.accent : .accentColor
+            appearanceTheme.seasonalPalette?.accent ?? .accentColor
         )
     }
 

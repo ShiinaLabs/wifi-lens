@@ -551,9 +551,7 @@ private struct AppRootView: View {
                 detailContent
             }
             .background(
-                appearance == WiFiLensAppearanceTheme.christmas.rawValue
-                    ? ChristmasThemePalette.snow
-                    : Color.clear
+                WiFiLensAppearanceTheme(rawValue: appearance)?.seasonalPalette?.surface(.canvas) ?? Color.clear
             )
             .onChange(of: selectedPage) { _, newPage in
                 handleSelectedPageChange(newPage)
@@ -2290,30 +2288,29 @@ struct WiFiLensApp: App {
                 .environment(\.debugPermissionGuideRequest, $debugPermissionGuideRequested)
             #endif
         }
-        .environment(\.wiFiLensAppearanceTheme, WiFiLensAppearanceTheme(rawValue: appearance) ?? .system)
+        .environment(\.wiFiLensAppearanceTheme, selectedAppearanceTheme)
         .environment(
             \.wiFiLensAccentColor,
-            appearance == WiFiLensAppearanceTheme.christmas.rawValue ? ChristmasThemePalette.accent : .accentColor
+            selectedAppearanceTheme.seasonalPalette?.accent ?? .accentColor
         )
         .preferredColorScheme(colorScheme)
         .tint(
-            appearance == WiFiLensAppearanceTheme.christmas.rawValue
-                ? ChristmasThemePalette.accent
-                : nil
+            selectedAppearanceTheme.seasonalPalette?.accent
         )
         .background(
-            appearance == WiFiLensAppearanceTheme.christmas.rawValue
-                ? ChristmasThemePalette.snow
-                : Color.clear
+            selectedAppearanceTheme.seasonalPalette?.surface(.canvas) ?? Color.clear
         )
     }
 
+    private var selectedAppearanceTheme: WiFiLensAppearanceTheme {
+        WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
+    }
+
     private var colorScheme: ColorScheme? {
-        switch appearance {
-        case "light": return .light
-        case "dark": return .dark
-        case WiFiLensAppearanceTheme.christmas.rawValue: return .light
-        default: return systemColorScheme
+        switch selectedAppearanceTheme.effectiveBaseAppearance {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return systemColorScheme
         }
     }
 

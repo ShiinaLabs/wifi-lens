@@ -152,8 +152,7 @@ public struct OverviewView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                .wiFiLensStaticDecoration()
             }
 
             if overviewVisualStyle == .worldMap {

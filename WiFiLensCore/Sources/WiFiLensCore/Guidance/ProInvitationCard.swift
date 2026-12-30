@@ -35,17 +35,18 @@ struct ProInvitationCard: View {
     }
 
     public var body: some View {
+        let palette = appearanceTheme.seasonalPalette
         VStack(alignment: .leading, spacing: 10) {
             Label {
                 Text(String(localized: "guidance.invitation.title", comment: "Invitation card title"))
                     .font(.headline)
                     .foregroundStyle(
-                        appearanceTheme == .christmas ? ChristmasThemePalette.deepEvergreen : Color.primary
+                        palette?.foreground ?? Color.primary
                     )
             } icon: {
                 Image(systemName: appearanceTheme == .christmas ? "gift.fill" : "sparkles")
                     .foregroundStyle(
-                        appearanceTheme == .christmas ? ChristmasThemePalette.cranberry : Color.accentColor
+                        palette?.emphasis ?? Color.accentColor
                     )
             }
 
@@ -57,9 +58,7 @@ struct ProInvitationCard: View {
             )
             .font(.callout)
             .foregroundStyle(
-                appearanceTheme == .christmas
-                    ? ChristmasThemePalette.deepEvergreen.opacity(0.78)
-                    : Color.secondary
+                palette?.foreground.opacity(0.78) ?? Color.secondary
             )
 
             HStack(spacing: 8) {
@@ -72,7 +71,7 @@ struct ProInvitationCard: View {
                             comment: "Open the Pro product page in the App Store"))
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(appearanceTheme == .christmas ? ChristmasThemePalette.evergreen : Color.accentColor)
+                .tint(palette?.accent ?? Color.accentColor)
                 .disabled(!isOwnerWindow)
                 .accessibilityIdentifier("guidance-invitation-view-pro")
 
@@ -89,13 +88,13 @@ struct ProInvitationCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            appearanceTheme == .christmas ? ChristmasThemePalette.card : Color.accentColor.opacity(0.06),
-            in: RoundedRectangle(cornerRadius: appearanceTheme == .christmas ? 14 : 10)
+            palette?.surface(.card) ?? Color.accentColor.opacity(0.06),
+            in: RoundedRectangle(cornerRadius: palette != nil ? 14 : 10)
         )
         .overlay {
-            if appearanceTheme == .christmas {
+            if let palette {
                 RoundedRectangle(cornerRadius: 14)
-                    .stroke(ChristmasThemePalette.border, lineWidth: 1)
+                    .stroke(palette.border, lineWidth: 1)
             }
         }
         .task(id: isHostVisible && isInVisibleArea) {

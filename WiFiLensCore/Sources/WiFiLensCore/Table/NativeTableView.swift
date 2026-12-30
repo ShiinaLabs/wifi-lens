@@ -41,10 +41,9 @@ public struct NativeTableView: NSViewRepresentable {
         tableView.delegate = context.coordinator
         tableView.dataSource = context.coordinator
         tableView.headerView = NSTableHeaderView()
-        tableView.usesAlternatingRowBackgroundColors = appearanceTheme != .christmas
-        tableView.backgroundColor = appearanceTheme == .christmas
-            ? NSColor(ChristmasThemePalette.surface(.canvas))
-            : .textBackgroundColor
+        tableView.usesAlternatingRowBackgroundColors = appearanceTheme.seasonalPalette == nil
+        tableView.backgroundColor = appearanceTheme.seasonalPalette.map { NSColor($0.surface(.canvas)) }
+            ?? .textBackgroundColor
         tableView.rowHeight = 20
         tableView.allowsMultipleSelection = false
         tableView.allowsEmptySelection = true
@@ -189,7 +188,7 @@ public struct NativeTableView: NSViewRepresentable {
 
         let scrollView = NSScrollView()
         scrollView.documentView = tableView
-        scrollView.drawsBackground = appearanceTheme != .christmas
+        scrollView.drawsBackground = appearanceTheme.seasonalPalette == nil
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
@@ -201,11 +200,10 @@ public struct NativeTableView: NSViewRepresentable {
 
         if context.coordinator.appearanceTheme != appearanceTheme {
             context.coordinator.appearanceTheme = appearanceTheme
-            tableView.usesAlternatingRowBackgroundColors = appearanceTheme != .christmas
-            tableView.backgroundColor = appearanceTheme == .christmas
-                ? NSColor(ChristmasThemePalette.surface(.canvas))
-                : .textBackgroundColor
-            scrollView.drawsBackground = appearanceTheme != .christmas
+            tableView.usesAlternatingRowBackgroundColors = appearanceTheme.seasonalPalette == nil
+            tableView.backgroundColor = appearanceTheme.seasonalPalette.map { NSColor($0.surface(.canvas)) }
+                ?? .textBackgroundColor
+            scrollView.drawsBackground = appearanceTheme.seasonalPalette == nil
             tableView.reloadData()
         }
 
@@ -335,10 +333,10 @@ public struct NativeTableView: NSViewRepresentable {
         }
 
         public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-            guard appearanceTheme == .christmas else { return nil }
+            guard let palette = appearanceTheme.seasonalPalette else { return nil }
             let rowView = NSTableRowView()
             let role: WiFiLensThemeSurfaceRole = row.isMultiple(of: 2) ? .tableRow : .alternateTableRow
-            rowView.backgroundColor = NSColor(ChristmasThemePalette.surface(role))
+            rowView.backgroundColor = NSColor(palette.surface(role))
             return rowView
         }
 

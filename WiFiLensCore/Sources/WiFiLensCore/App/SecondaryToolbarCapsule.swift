@@ -13,7 +13,7 @@ public struct SecondaryToolbarCapsule: View {
 
     @ViewBuilder
     public var body: some View {
-        if appearanceTheme == .christmas {
+        if let palette = appearanceTheme.seasonalPalette {
             HStack(spacing: 0) {
                 ForEach(descriptor.items, id: \.id) { item in
                     let isSelected = selection == item.id
@@ -30,11 +30,11 @@ public struct SecondaryToolbarCapsule: View {
                             }
                         }
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(isSelected ? Color.white : ChristmasThemePalette.deepEvergreen)
+                        .foregroundStyle(isSelected ? Color.white : palette.foreground)
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 28)
                         .background(
-                            isSelected ? ChristmasThemePalette.accent : .clear,
+                            isSelected ? palette.accent : .clear,
                             in: Capsule()
                         )
                     }
@@ -47,7 +47,7 @@ public struct SecondaryToolbarCapsule: View {
             }
             .padding(4)
             .wiFiLensThemeSurface(.control, in: Capsule(), fallback: Color.clear)
-            .overlay(Capsule().stroke(ChristmasThemePalette.border, lineWidth: 1))
+            .overlay(Capsule().stroke(palette.border, lineWidth: 1))
             .frame(width: descriptor.items.reduce(CGFloat.zero) { $0 + ($1.isLocked ? 126 : 116) })
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("secondary-toolbar")

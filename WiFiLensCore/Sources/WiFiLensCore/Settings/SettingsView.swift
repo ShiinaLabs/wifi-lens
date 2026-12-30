@@ -42,6 +42,10 @@ public struct SettingsView: View {
     @AppStorage("apRadarSoundPreset") private var apRadarSoundPresetRaw = APRadarSoundPreset.softPulse.rawValue
     @AppStorage("apRadarGeigerUnlocked") private var apRadarGeigerUnlocked = false
 
+    private var appearanceTheme: WiFiLensAppearanceTheme {
+        WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
+    }
+
     private var overviewVisualStyleSelection: Binding<String> {
         Binding(
             get: { OverviewVisualStyle.fromPersistedValue(overviewVisualStyleRaw).rawValue },
@@ -225,7 +229,7 @@ public struct SettingsView: View {
                                 "dark")
                             if ChristmasThemePreferences.isChristmasThemeSelectable(
                                 invitationHandled: christmasInvitationHandled,
-                                selectedTheme: WiFiLensAppearanceTheme(rawValue: appearance) ?? .system
+                                selectedTheme: appearanceTheme
                             ) {
                                 Label(
                                     String(
@@ -236,7 +240,7 @@ public struct SettingsView: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        .tint(appearance == WiFiLensAppearanceTheme.christmas.rawValue ? ChristmasThemePalette.evergreen : nil)
+                        .tint(appearanceTheme.seasonalPalette?.accent)
                         .wiFiLensThemeSurface(.control, in: Capsule(), fallback: Color.clear)
                         .accessibilityIdentifier("settings-theme-picker")
                         Picker(
@@ -663,12 +667,10 @@ public struct SettingsView: View {
                 }
                 .formStyle(.grouped)
                 .scrollContentBackground(
-                    appearance == WiFiLensAppearanceTheme.christmas.rawValue ? .hidden : .visible
+                    appearanceTheme.seasonalPalette != nil ? .hidden : .visible
                 )
                 .background(
-                    appearance == WiFiLensAppearanceTheme.christmas.rawValue
-                        ? ChristmasThemePalette.snow
-                        : Color.clear
+                    appearanceTheme.seasonalPalette?.surface(.canvas) ?? Color.clear
                 )
                 .frame(maxWidth: 520)
                 .padding(.vertical, 16)
@@ -677,9 +679,7 @@ public struct SettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
-            appearance == WiFiLensAppearanceTheme.christmas.rawValue
-                ? ChristmasThemePalette.snow
-                : Color.clear
+            appearanceTheme.seasonalPalette?.surface(.canvas) ?? Color.clear
         )
         .accessibilityIdentifier("settings-scroll-view")
         .sheet(isPresented: $showsOpenSourceLicenses) {

@@ -8,8 +8,8 @@ struct SpectrumBandPanel: View {
     let band: ChannelBand
     @Binding var selectedNetworkID: String?
 
-    private var usesChristmasTheme: Bool {
-        appearance == WiFiLensAppearanceTheme.christmas.rawValue
+    private var seasonalPalette: WiFiLensSeasonalPalette? {
+        WiFiLensAppearanceTheme(rawValue: appearance)?.seasonalPalette
     }
 
     var bandVM: BandChartViewModel {
@@ -45,17 +45,18 @@ struct SpectrumBandPanel: View {
 
         return HStack(spacing: 8) {
             Group {
-                if usesChristmasTheme {
-                    ChristmasThemeFilterField(
+                if let palette = seasonalPalette {
+                    SeasonalThemeFilterField(
                         text: filterQueryBinding,
-                        placeholder: filterPlaceholder
+                        placeholder: filterPlaceholder,
+                        palette: palette
                     )
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .wiFiLensThemeSurface(.control, in: RoundedRectangle(cornerRadius: 6), fallback: Color.clear)
                     .overlay {
                         RoundedRectangle(cornerRadius: 6)
-                            .stroke(ChristmasThemePalette.border)
+                            .stroke(palette.border)
                     }
                     .accessibilityLabel(filterPlaceholder)
                 } else {
@@ -110,9 +111,10 @@ struct SpectrumBandPanel: View {
 }
 
 @MainActor
-private struct ChristmasThemeFilterField: NSViewRepresentable {
+private struct SeasonalThemeFilterField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
+    let palette: WiFiLensSeasonalPalette
 
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField()
@@ -135,7 +137,7 @@ private struct ChristmasThemeFilterField: NSViewRepresentable {
         }
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder,
-            attributes: [.foregroundColor: NSColor(ChristmasThemePalette.deepEvergreen.opacity(0.72))]
+            attributes: [.foregroundColor: NSColor(palette.foreground.opacity(0.72))]
         )
         field.delegate = context.coordinator
         context.coordinator.text = $text
@@ -147,9 +149,9 @@ private struct ChristmasThemeFilterField: NSViewRepresentable {
     }
 
     private func updateColors(_ field: NSTextField) {
-        let background = NSColor(ChristmasThemePalette.surface(.control))
+        let background = NSColor(palette.surface(.control))
         field.backgroundColor = background
-        field.textColor = NSColor(ChristmasThemePalette.deepEvergreen)
+        field.textColor = NSColor(palette.foreground)
         field.layer?.backgroundColor = background.cgColor
     }
 
