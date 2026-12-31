@@ -1,6 +1,10 @@
-# What's New in WiFi Lens 2.1.1
+# What's New in WiFi Lens 2.1.2
 
-## Clearer Network Troubleshooting
+Fixed a launch crash on macOS Sonoma (macOS 14).
+
+## What's New in WiFi Lens 2.1.1
+
+### Clearer Network Troubleshooting
 
 Network Self-Check now makes it clearer where a connection problem sits, whether in your local network, the upstream router or modem, or your Internet provider, and suggests what to check next. Gateway checks show each gateway level with its address and response, highlighting the first gateway that does not respond.
 

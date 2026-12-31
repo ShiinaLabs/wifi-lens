@@ -1,6 +1,10 @@
-# Novedades de WiFi Lens 2.1.1
+# Novedades de WiFi Lens 2.1.2
 
-## Diagnósticos de red más claros
+Se corrigió un bloqueo al iniciar la aplicación en macOS Sonoma (macOS 14).
+
+## Novedades de WiFi Lens 2.1.1
+
+### Diagnósticos de red más claros
 
 Network Self-Check identifica ahora con más claridad dónde se encuentra un problema de conexión: en la red local, en el router o el módem de nivel superior o en el proveedor de Internet, y sugiere qué comprobar a continuación. Las comprobaciones de puertas de enlace muestran cada nivel con su dirección y su respuesta, y destacan la primera puerta de enlace que no responde.
 

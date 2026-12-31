@@ -1,6 +1,10 @@
-# Neu in WiFi Lens 2.1.1
+# Neu in WiFi Lens 2.1.2
 
-## Verständlichere Netzwerkdiagnose
+Ein Absturz beim Start unter macOS Sonoma (macOS 14) wurde behoben.
+
+## Neu in WiFi Lens 2.1.1
+
+### Verständlichere Netzwerkdiagnose
 
 Network Self-Check macht jetzt deutlicher, ob ein Verbindungsproblem im lokalen Netzwerk, beim vorgeschalteten Router oder Modem oder beim Internetanbieter liegt, und schlägt vor, was du als Nächstes prüfen kannst. Bei der Gateway-Prüfung werden alle Gateway-Ebenen mit ihrer Adresse und Antwort angezeigt, wobei das erste Gateway ohne Antwort hervorgehoben wird.
 
